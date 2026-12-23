@@ -71,6 +71,9 @@ class CommandRunDialog:
         self.dialog = None
         self._focus_binding = None
         self._activating = False
+        # Window._prompt_command_run_settings fills this right before present();
+        # the bridge's /run-dialog/select picks the start Step / debug items with it.
+        self.controls = None
 
     def attach(self, dialog):
         self.dialog = dialog
@@ -162,6 +165,7 @@ class CommandRunDialog:
                 pass
             self._focus_binding = None
         dialog, self.dialog = self.dialog, None
+        self.controls = None
         if dialog is not None:
             try:
                 dialog.destroy()

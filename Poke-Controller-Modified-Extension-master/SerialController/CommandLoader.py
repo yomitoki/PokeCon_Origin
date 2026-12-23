@@ -6,6 +6,7 @@ import importlib
 import importlib.util
 import os
 import sys
+import threading
 
 import Utility as util
 
@@ -59,38 +60,93 @@ class CommandLoader:
         # return command class types
         return self.getCommandClasses()
 
+    def reload_only(self, module_names, current_classes):
+        """Re-execute only these modules; every other module and its classes stay as loaded.
+
+        Used while the companion pane runs a Command that imports shared helpers
+        (LocalFunction, Pokemon_Template ...): a full reload would swap them under it.
+        A helper reload requested by the reloaded module (a version guard) is refused
+        on this thread, and the module keeps its previous classes.
+        """
+        self.errors = []
+        wanted = set(module_names)
+        fresh = {}
+        reload_module = importlib.reload
+        caller = threading.get_ident()
+
+        def guarded_reload(module):
+            if threading.get_ident() == caller and module.__name__ not in wanted:
+                raise ImportError(
+                    "shared module {} needs a reload; stop both panes first".format(module.__name__))
+            return reload_module(module)
+
+        importlib.reload = guarded_reload
+        try:
+            for mod in self.modules:
+                if mod.__name__ not in wanted:
+                    continue
+                try:
+                    reload_module(mod)
+                except Exception as error:
+                    logger.exception("Could not reload command module: %s", mod.__name__)
+                    self.errors.append({"module": str(mod.__name__), "error": str(error)})
+                    continue
+                fresh[mod.__name__] = self._decorated_classes(mod, own_only=True)
+        finally:
+            importlib.reload = reload_module
+
+        classes = []
+        placed = set()
+        for cls in current_classes:
+            name = cls.__module__
+            if name not in fresh:
+                classes.append(cls)
+            elif name not in placed:
+                classes.extend(fresh[name])
+                placed.add(name)
+        for name, items in fresh.items():
+            if name not in placed:
+                classes.extend(items)
+        return classes
+
     def getCommandClasses(self):
         classes = []
         for mod in self.modules:
-            # extract module of having "NAME"
-            class_list = [
-                c
-                for c in util.getClassesInModule(mod)
-                if issubclass(c, self.base_type) and hasattr(c, "NAME") and c.NAME
-            ]
+            classes.extend(self._decorated_classes(mod))
+        return classes
 
-            # make tags of directory name
-            for c in class_list:
-                dir_name = "/".join(mod.__name__.split(".")[2:])
-                dir_tags = ["@" + t for t in mod.__name__.split(".")[2:-1]]
+    def _decorated_classes(self, mod, own_only=False):
+        classes = []
+        # extract module of having "NAME"
+        class_list = [
+            c
+            for c in util.getClassesInModule(mod)
+            if issubclass(c, self.base_type) and hasattr(c, "NAME") and c.NAME
+            and (not own_only or c.__module__ == mod.__name__)
+        ]
 
-                # add tags of directory name
-                if hasattr(c, "TAGS"):
-                    if isinstance(c.TAGS, list):
-                        logger.debug(f"TAGS name add: {dir_tags}")
-                        c.TAGS = c.TAGS + dir_tags
-                    elif isinstance(c.TAGS, str):
-                        logger.debug(f"TAGS name add: {dir_tags}")
-                        c.TAGS = [c.TAGS] + dir_tags
-                    else:
-                        logger.debug(f"TAGS Type error: {mod.__name__} {c.NAME} {type(c.TAGS)}")
+        # make tags of directory name
+        for c in class_list:
+            dir_name = "/".join(mod.__name__.split(".")[2:])
+            dir_tags = ["@" + t for t in mod.__name__.split(".")[2:-1]]
+
+            # add tags of directory name
+            if hasattr(c, "TAGS"):
+                if isinstance(c.TAGS, list):
+                    logger.debug(f"TAGS name add: {dir_tags}")
+                    c.TAGS = c.TAGS + dir_tags
+                elif isinstance(c.TAGS, str):
+                    logger.debug(f"TAGS name add: {dir_tags}")
+                    c.TAGS = [c.TAGS] + dir_tags
                 else:
-                    logger.debug(f"TAGS do not exist: {mod.__name__} {c.NAME}")
-                    c.TAGS = dir_tags
+                    logger.debug(f"TAGS Type error: {mod.__name__} {c.NAME} {type(c.TAGS)}")
+            else:
+                logger.debug(f"TAGS do not exist: {mod.__name__} {c.NAME}")
+                c.TAGS = dir_tags
 
-                # rename NAME
-                c.NAME = f"{c.NAME} ({dir_name})"
-                classes.append(c)
+            # rename NAME
+            c.NAME = f"{c.NAME} ({dir_name})"
+            classes.append(c)
 
         return classes
 

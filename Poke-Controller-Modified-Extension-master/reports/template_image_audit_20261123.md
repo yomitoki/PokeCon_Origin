@@ -1,0 +1,866 @@
+# テンプレート画像の監査
+
+作成: 2026-11-23 00:43
+
+画像 3831 件 / 確認したソース・JSON 1190 件  
+同じ内容の重複: 245 組（余分 318 件、93.9MB）  
+Template 配下で同じ相対パスなのに内容が違う: 0 組  
+未使用候補（ファイル名がどのソースにもない）: 880 件（619.1MB）  
+名前を実行時に組み立てている可能性があり、未使用候補から外したもの: 130 件
+
+このレポートは一覧だけで、画像は変更・削除していない。
+
+## 同じ内容の重複
+
+- 14665345 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/map_3.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/map_3.png`
+- 7098748 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/map_kitakami.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/map_kitakami.png`
+- 1558560 バイト × 3 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/align_refs/1_STORY_006_0099.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/align_refs/1_STORY_006_0110_align.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/autosave/auto_1_STORY_006_510100_source.png`
+- 1472364 バイト × 3 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/align_refs/1_STORY_010_0139_align.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/align_refs/1_STORY_011_0001.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/screen_refs/1_STORY_010_0139_align_ref.png`
+- 1708606 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/align_refs/2_STORY_007_club_b_seq.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/screen_refs/2_STORY_007_club_platformA_u121022_170.png`
+- 1690204 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/align_refs/1_STORY_018_0031.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/autosave/auto_1_STORY_018_1544450_source.png`
+- 1639334 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/align_refs/1_STORY_011_0029_align.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/screen_refs/1_STORY_011_0029_align_ref.png`
+- 1625207 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/align_refs/1_STORY_004_0079_align.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/align_refs/1_STORY_004_359660.png`
+- 1616132 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/align_refs/2_STORY_009_boss_event.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/align_refs/2_STORY_009_seaside_castle_w01.png`
+- 1613704 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/align_refs/1_STORY_017_0002.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/screen_refs/1_STORY_017_town_14363.png`
+- 1610133 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/align_refs/1_STORY_009_0083_resume.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/autosave/auto_1_STORY_009_789100_source.png`
+- 1604065 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/align_refs/1_STORY_009_0083.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/autosave/auto_1_STORY_009_789100_postload.png`
+- 1596014 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/align_refs/1_STORY_007_0097_align.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/screen_refs/1_STORY_007_0097_align_ref.png`
+- 1594480 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/autosave/auto_1_STORY_026_2278162_source.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/screen_refs/1_STORY_026_door_front.png`
+- 1589982 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/align_refs/1_STORY_010_0124_align.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/screen_refs/1_STORY_010_0124_align_ref.png`
+- 1580501 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/screen_refs/2_STORY_005_wavepad_26625.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/screen_refs/2_STORY_005_wavepad_saved.png`
+- 1571877 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/align_refs/1_STORY_018_0001.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/screen_refs/1_STORY_017_house_front_15301.png`
+- 1561031 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/autosave/auto_4_STORY_020_6643200_source.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/screen_refs/4_STORY_020_2f_5a_door.png`
+- 1557756 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/align_refs/1_STORY_005_0059.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/autosave/auto_1_STORY_005_429000_source.png`
+- 1555385 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/screen_refs/1_STORY_022_entrance_npc_19603.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/screen_refs/1_STORY_022_studio_outside_19603.png`
+- 1546711 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/autosave/auto_1_STORY_021_1870700_source.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/autosave/auto_1_STORY_022_1897000_source.png`
+- 1537266 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/screen_refs/3_STORY_004_wx0855_mission2_clear_4220.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/screen_refs/3_STORY_004_wx0855_mission2_clear_4220.png`
+- 1532374 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/align_refs/3_STORY_004_wx1610a_w01.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/autosave/auto_3_STORY_004_4067720_source.png`
+- 1526928 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/align_refs/1_STORY_011_0035_align.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/screen_refs/1_STORY_011_0035_align_ref.png`
+- 1524408 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/align_refs/1_STORY_020_0001.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/screen_refs/1_STORY_019_purple_17108.png`
+- 1520601 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/align_refs/5_STORY_001_u162819_006ev.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/autosave/auto_5_STORY_001_8467250_live.png`
+- 1507578 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/align_refs/1_STORY_005_0070_align.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/screen_refs/1_STORY_005_0070_align_ref.png`
+- 1505142 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/align_refs/1_STORY_006_0080_align.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/screen_refs/1_STORY_006_0080_align_ref.png`
+- 1498508 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/align_refs/1_STORY_005_0024.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/autosave/auto_1_STORY_005_403150_source.png`
+- 1495860 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/align_refs/4_STORY_040_u162819_001m.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/autosave/auto_4_STORY_040_8440000_source.png`
+- 1495260 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/align_refs/1_STORY_005_0063_align.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/screen_refs/1_STORY_005_0063_align_ref.png`
+- 1492132 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/autosave/auto_1_STORY_026_2278161_source.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/screen_refs/1_STORY_026_living_room.png`
+- 1478355 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/align_refs/1_STORY_011_0007_align.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/screen_refs/1_STORY_011_0007_align_ref.png`
+- 1478178 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/align_refs/5_STORY_002_u163246_001w.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/autosave/auto_5_STORY_002_8601250_live.png`
+- 1471496 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/screen_refs/3_STORY_007_wx1749_mission4_clear_1555.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/screen_refs/3_STORY_007_wx1749_mission4_clear_1555.png`
+- 1466233 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/align_refs/1_STORY_005_0009_align.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/screen_refs/1_STORY_005_0009_align_ref.png`
+- 1465910 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/autosave/auto_5_STORY_004_8732650_live.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/screen_refs/5_STORY_004_night_friends.png`
+- 1457757 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/align_refs/1_STORY_005_0067_corner.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/screen_refs/1_STORY_005_0067_wave.png`
+- 1423907 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/event_refs/u130253_mission1_choice.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/event_refs/u130253_mission1_choice.png`
+- 1417580 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/autosave/auto_1_STORY_022_1936150_source.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/autosave/auto_1_STORY_023_2051350_source.png`
+- 1417187 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/align_refs/1_STORY_013_0014.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/screen_refs/1_STORY_013_access.png`
+- 1367096 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/screen_refs/3_STORY_005_wx1610_mission3_clear_780.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/screen_refs/3_STORY_005_wx1610_mission3_clear_780.png`
+- 1364893 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/screen_refs/3_STORY_002_wx0253_mission1_clear_3510.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/screen_refs/3_STORY_002_wx0253_mission1_clear_3510.png`
+- 1341258 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/align_refs/4_STORY_010_0063.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/autosave/auto_4_STORY_010_5784150_source.png`
+- 1333521 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/align_refs/5_STORY_003_u163246_020p.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/autosave/auto_5_STORY_003_8678650_live.png`
+- 1314489 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/align_refs/5_STORY_005_u163906_001w.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/works/tests/data/meteor_no_orbs_5005.png`
+- 1289131 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/align_refs/4_STORY_013_0001.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/autosave/auto_4_STORY_013_6041000_source.png`
+- 21401 バイト × 21 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_andromeda_off_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_andromeda_on_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_condor_off_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_condor_on_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_hammer_off_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_hammer_on_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_leo_off_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_leo_on_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_melaman_off_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_melaman_on_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_noise_gear_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_andromeda_off_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_andromeda_on_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_condor_off_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_condor_on_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_hammer_off_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_hammer_on_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_leo_off_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_melaman_off_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_melaman_on_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_noise_gear_1.png`
+- 388168 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/menu_refs/title.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/title.png`
+- 315538 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/menu_refs/title_confirm_ok.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/title_confirm_ok.png`
+- 14108 バイト × 21 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_andromeda_off_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_andromeda_on_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_condor_off_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_condor_on_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_hammer_off_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_hammer_on_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_leo_off_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_leo_on_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_melaman_off_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_melaman_on_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_noise_gear_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_andromeda_off_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_andromeda_on_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_condor_off_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_condor_on_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_hammer_off_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_hammer_on_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_leo_off_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_melaman_off_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_melaman_on_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_noise_gear_0.png`
+- 205174 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_game_surround_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/event/wallpaper_art_left.png`
+- 199204 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/menu_refs/load_auto.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/load_auto.png`
+- 99048 バイト × 3 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/boot/ssr3_boot_newgame_confirm_ok_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/boot/ssr3_boot_newgame_confirm_window_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/boot/confirm_text.png`
+- 197475 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/menu_refs/load_manual.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/load_manual.png`
+- 194248 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_game_surround_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/event/wallpaper_art_right.png`
+- 175704 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/bourutown.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/bourutown.png`
+- 140988 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/menu_refs/title_black.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/title_black.png`
+- 108367 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/assets/debug/game_surround_space_20261028/left.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/event/wallpaper_space_left.png`
+- 102536 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/assets/debug/game_surround_space_20261028/right.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/event/wallpaper_space_right.png`
+- 32318 バイト × 4 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_condor_off_2.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_condor_on_2.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_condor_off_2.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_condor_on_2.png`
+- 82816 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/temochiBlank.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/temochiBlank.png`
+- 79488 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/menu_refs/pause_title.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/pause_title.png`
+- 79073 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/menu_refs/pause_settings.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/pause_settings.png`
+- 23883 バイト × 4 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_andromeda_off_2.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_andromeda_on_2.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_andromeda_off_2.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_andromeda_on_2.png`
+- 23718 バイト × 4 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_hammer_off_2.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_hammer_on_2.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_hammer_off_2.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_hammer_on_2.png`
+- 22309 バイト × 4 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_melaman_off_2.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_melaman_on_2.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_melaman_off_2.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_melaman_on_2.png`
+- 66782 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/temochiBlank1.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/temochiBlank1.png`
+- 65497 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/yasei_terastal.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/yasei_terastal.png`
+- 56820 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/syokudo.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/syokudo.png`
+- 55533 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/menu_refs/continue.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/continue.png`
+- 50994 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/temochiBlank2.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/temochiBlank2.png`
+- 43852 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/roof_companions/ssr3_roof_companions_known_approach_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/roof_companions/ssr3_roof_companions_pose_0.png`
+- 41953 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/menu_refs/data01.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/data01.png`
+- 41524 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/in_the_gym.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/in_the_gym.png`
+- 19254 バイト × 3 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/boot/ssr3_boot_newgame_confirm_ok_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/boot/ssr3_boot_newgame_confirm_window_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/boot/confirm_question.png`
+- 12769 バイト × 4 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_profile_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_profile_complete_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_profile_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_profile_complete_0.png`
+- 18263 バイト × 3 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/boot/ssr3_boot_newgame_menu_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/boot/ssr3_boot_newgame_selected_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/boot/text_newgame.png`
+- 35905 バイト × 2 件
+  - `SerialController/Template/ZA_Story_PIC/Common/select_all.png`
+  - `SerialController/Template/ZA_Story_PIC/ZA_infi/select_all.png`
+- 35322 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/temochiBlank3.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/temochiBlank3.png`
+- 32001 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/mensetsushitsu.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/mensetsushitsu.png`
+- 30584 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/roof_companions/ssr3_roof_companions_known_approach_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/roof_companions/ssr3_roof_companions_pose_1.png`
+- 30168 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_leo_off_2.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_leo_on_2.png`
+- 29688 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/boot/ssr3_boot_title_2.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/boot/press_any_button.png`
+- 29683 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/menu_refs/noise_ox_selected_2.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/noise_ox_selected_2.png`
+- 27472 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/test/S/select_data_black.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/test/S/select_data_black.png`
+- 27107 バイト × 2 件
+  - `SerialController/Template/SSR/SSR3/title_press_any.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/ssr3_story_complete_0.png`
+- 26468 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/test/S/select_data_white.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/test/S/select_data_white.png`
+- 26320 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_confirm_yes_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_confirm_yes_0.png`
+- 26190 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/success_order.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/success_order.png`
+- 25928 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/test/V/select_data_black.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/test/V/select_data_black.png`
+- 25728 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_confirm_yes_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_confirm_yes_1.png`
+- 25726 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/test/V/select_data_white.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/test/V/select_data_white.png`
+- 25349 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/menu_refs/field_menu.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/field_menu.png`
+- 25205 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR_Building/pic/ssr3/noises/2026-07-11_11-19-14.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR_Building/ssr3/assets/noises/Wolf.png`
+- 24991 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR_Building/pic/ssr3/noises/2026-07-11_11-19-18.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR_Building/ssr3/assets/noises/Bly.png`
+- 24563 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR_Building/pic/ssr3/noises/2026-07-11_11-18-54.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR_Building/ssr3/assets/noises/Gemini.png`
+- 23960 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR_Building/pic/ssr3/noises/2026-07-11_11-19-09.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR_Building/ssr3/assets/noises/Ox.png`
+- 23639 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR_Building/pic/ssr3/noises/2026-07-11_11-20-17.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR_Building/ssr3/assets/noises/Normal.png`
+- 23509 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR_Building/pic/ssr3/version/BlackAce.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR_Building/ssr3/assets/versions/BlackAce.png`
+- 23231 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR_Building/pic/ssr3/noises/2026-07-11_11-18-47.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR_Building/ssr3/assets/noises/Libra.png`
+- 22955 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR_Building/pic/ssr3/version/RedJoker.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR_Building/ssr3/assets/versions/RedJoker.png`
+- 22925 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR_Building/pic/ssr3/noises/2026-07-11_11-19-05.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR_Building/ssr3/assets/noises/Virgo.png`
+- 22383 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR_Building/pic/ssr3/noises/2026-07-11_11-19-12.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR_Building/ssr3/assets/noises/Crown.png`
+- 22247 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR_Building/pic/ssr3/noises/2026-07-11_11-18-56.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR_Building/ssr3/assets/noises/Cancer.png`
+- 21459 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR_Building/pic/ssr3/noises/2026-07-11_11-19-00.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR_Building/ssr3/assets/noises/Ophiuchus.png`
+- 10681 バイト × 3 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_list_complete_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_noise_list_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_list_complete_0.png`
+- 20711 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR_Building/pic/ssr3/noises/2026-07-11_11-19-02.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR_Building/ssr3/assets/noises/Cygnus.png`
+- 20699 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/menu_refs/noise_list_2nd_5.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/noise_list_2nd_5.png`
+- 19705 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR_Building/pic/ssr3/noises/2026-07-11_11-18-51.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR_Building/ssr3/assets/noises/Corvus.png`
+- 19231 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/menu_refs/noise_list_2nd_4.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/noise_list_2nd_4.png`
+- 18412 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/ssr3_battle_result_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/battle/ssr3_battle_result_0.png`
+- 18403 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/menu_refs/noise_list_2nd_3.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/noise_list_2nd_3.png`
+- 18145 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/errormessage.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/errormessage.png`
+- 17378 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/menu_refs/noise_list_2nd_2.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/noise_list_2nd_2.png`
+- 5436 バイト × 4 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_main_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_main_battlecard_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_main_right_column_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_main_rockman_1.png`
+- 16008 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/pokemonhome.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/pokemonhome.png`
+- 15967 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/boot/ssr3_boot_newgame_menu_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/boot/text_continue.png`
+- 5073 バイト × 4 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_profile_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_profile_complete_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_profile_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_profile_complete_1.png`
+- 15160 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/temochiBlank4.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/temochiBlank4.png`
+- 14817 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/myRoom.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/myRoom.png`
+- 14355 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/boot/ssr3_boot_newgame_confirm_ok_2.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/boot/confirm_ok_button.png`
+- 4619 バイト × 4 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_main_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_main_battlecard_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_main_right_column_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_main_rockman_0.png`
+- 13555 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/recovery/ssr3_recovery_data02_selected_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_recovery_data02_selected_0.png`
+- 13377 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/pokemon_irekae.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/pokemon_irekae.png`
+- 13264 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/boot/ssr3_boot_data01_2.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/boot/text_data02.png`
+- 13241 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/kouminkan.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/kouminkan.png`
+- 13193 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/boot/ssr3_boot_data01_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/boot/text_data01.png`
+- 12157 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/test/S/savedata_black.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/test/S/savedata_black.png`
+- 11750 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/test/V/savedata_black.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/test/V/savedata_black.png`
+- 11702 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/test/S/savedata_white.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/test/S/savedata_white.png`
+- 11534 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/home_login.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/home_login.png`
+- 11467 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_field_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_field_clear_0.png`
+- 3811 バイト × 4 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_profile_2.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_profile_complete_2.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_profile_2.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_profile_complete_2.png`
+- 11414 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/test/V/savedata_white.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/test/V/savedata_white.png`
+- 11282 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/battle_custom/ok_selected_next_turn.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/battle/ok_selected_next_turn.png`
+- 10860 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/onitaizi.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/onitaizi.png`
+- 10393 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/select_home_black.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/select_home_black.png`
+- 10391 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/field_readiness/place_1_story_005_403p161964.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/assets/debug/imported/vision/field_readiness/place_1_story_005_403p161964.png`
+- 10351 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/ssr3_battle_custom_ready_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/battle/ssr3_battle_custom_ready_1.png`
+- 9976 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/pokeportal.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/pokeportal.png`
+- 9632 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_list_complete_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_noise_list_1.png`
+- 9459 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_wrong_folder_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_wrong_folder_0.png`
+- 1140 バイト × 9 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_andromeda_on_3.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_condor_on_3.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_hammer_on_3.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_leo_on_3.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_melaman_on_3.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_andromeda_on_3.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_condor_on_3.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_hammer_on_3.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_melaman_on_3.png`
+- 9043 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/ssr3_battle_custom_ready_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/battle/ssr3_battle_custom_ready_0.png`
+- 8981 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/ssr3_battle_active_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/battle/ssr3_battle_active_0.png`
+- 8853 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/homesave.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/homesave.png`
+- 8642 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/select_home_white.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/select_home_white.png`
+- 8540 バイト × 2 件
+  - `SerialController/Template/ZA_Story_PIC/Common/map2.png`
+  - `SerialController/Template/ZA_Story_PIC/ZA_infi/map2.png`
+- 8418 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_mail_received_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_mail_received_0.png`
+- 8329 バイト × 2 件
+  - `SerialController/Template/ZA_Story_PIC/Common/night.png`
+  - `SerialController/Template/ZA_Template/link_trade/time_night.png`
+- 8087 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/hakko_test.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/hakko_test.png`
+- 7638 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/bag.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/bag.png`
+- 7435 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/menu_refs/noise_profile_2nd_6.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/noise_profile_2nd_6.png`
+- 7280 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/menu_refs/noise_list_2nd_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/noise_list_2nd_1.png`
+- 7134 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/kotyoshitsu.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/kotyoshitsu.png`
+- 6608 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/home_hukusu.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/home_hukusu.png`
+- 6514 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/menu_refs/noise_profile_2nd_5.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/noise_profile_2nd_5.png`
+- 6401 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/finish_okurimono.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/finish_okurimono.png`
+- 6357 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/waza_irekae.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/waza_irekae.png`
+- 6137 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/GER/oriru.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/GER/oriru.png`
+- 5867 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_profile_complete_4.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_profile_complete_4.png`
+- 5787 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/SPA/oriru.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/SPA/oriru.png`
+- 5676 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/recovery/ssr3_recovery_pause_settings_selected_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/recovery/ssr3_recovery_pause_title_selected_0.png`
+- 1836 バイト × 4 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/brother/ssr3_brother_event_completed_3.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/field_readiness/keyword.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/assets/debug/imported/vision/field_readiness/keyword.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/field/keyword.png`
+- 5473 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/boot/ssr3_boot_newgame_selected_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/boot/cursor.png`
+- 5468 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/recovery/ssr3_recovery_data02_selected_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_recovery_data02_selected_1.png`
+- 1666 バイト × 4 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/brother/ssr3_brother_event_completed_4.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/field_readiness/menu.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/assets/debug/imported/vision/field_readiness/menu.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/field/menu.png`
+- 4939 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/home_black.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/home_black.png`
+- 4857 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/start_exercise.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/start_exercise.png`
+- 4763 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/boot/ssr3_boot_newgame_confirm_ok_3.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/boot/confirm_ok_arrow.png`
+- 4614 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/JPN/oriru.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/JPN/oriru.png`
+- 4542 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/floors/ssr3_floor_initial_roof_current_selected_4.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/floors/ssr3_floor_initial_roof_to_1f_selected_4.png`
+- 4513 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/home_white.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/home_white.png`
+- 4502 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/nushinushi_1.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/nushinushi_1.png`
+- 4491 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/test/savedata.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/test/savedata.png`
+- 4353 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/autosave/auto_1_STORY_012_1012950_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/autosave/auto_4_STORY_011_5852950_0.png`
+- 4291 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/FRA/oriru.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/FRA/oriru.png`
+- 4249 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_wrong_folder_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_wrong_folder_1.png`
+- 4190 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/KOR/oriru.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/KOR/oriru.png`
+- 4180 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/serialcode.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/serialcode.png`
+- 4134 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/box_ichiran.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/box_ichiran.png`
+- 3967 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/ITA/oriru.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/ITA/oriru.png`
+- 3892 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/floors/ssr3_floor_initial_roof_current_selected_3.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/floors/ssr3_floor_initial_roof_to_1f_selected_3.png`
+- 3770 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/openBox.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/openBox.png`
+- 3349 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/battle.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/battle.png`
+- 3271 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/selectPortal.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/selectPortal.png`
+- 3020 バイト × 2 件
+  - `SerialController/Template/ZA_Story_PIC/Common/morning.png`
+  - `SerialController/Template/ZA_Template/link_trade/time_morning.png`
+- 2951 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_profile_complete_3.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_profile_complete_3.png`
+- 2948 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/selectBox.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/selectBox.png`
+- 2944 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_andromeda_off_3.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_andromeda_off_3.png`
+- 2936 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_condor_off_3.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_condor_off_3.png`
+- 2921 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/midorinokamen.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/midorinokamen.png`
+- 2913 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/roof_companions/ssr3_roof_companions_known_approach_3.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/roof_companions/ssr3_roof_companions_pose_3.png`
+- 2782 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_hammer_off_3.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_hammer_off_3.png`
+- 2769 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_melaman_off_3.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_melaman_off_3.png`
+- 2716 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/opening.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/opening.png`
+- 2661 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/openMap.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/openMap.png`
+- 2616 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/CHT/oriru.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/CHT/oriru.png`
+- 2586 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/eventflag.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/eventflag.png`
+- 2543 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/menu_refs/noise_ox_off_3.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/noise_ox_off_3.png`
+- 2532 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/keyboard_1.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/keyboard_1.png`
+- 2373 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_field_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_field_clear_1.png`
+- 2349 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/keyboard_2.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/keyboard_2.png`
+- 2255 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/menu/ssr3_menu_mail_received_1.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/menu/ssr3_menu_mail_received_1.png`
+- 2254 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/menu_1.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/menu_1.png`
+- 2139 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/finish_okurimono_1.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/finish_okurimono_1.png`
+- 2119 バイト × 2 件
+  - `SerialController/Template/ZA_Story_PIC/Supplemental/box_cube.png`
+  - `SerialController/Template/ZA_Template/box/za_box_icon.png`
+- 1824 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/blackout.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/blackout.png`
+- 1761 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/select_menu.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/select_menu.png`
+- 1733 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/plus.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/plus.png`
+- 1705 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/step007_npc/ssr3_step007_npc_wrong_table_1_2.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/step007_npc/ssr3_step007_npc_wrong_table_2_2.png`
+- 1684 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/roof_companions/ssr3_roof_companions_known_approach_2.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/roof_companions/ssr3_roof_companions_pose_2.png`
+- 1664 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/mysterygift.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/mysterygift.png`
+- 1567 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/eventkaiwa.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/eventkaiwa.png`
+- 1464 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/menu.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/menu.png`
+- 1375 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/receive.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/receive.png`
+- 1364 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/ssr3_battle_end_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/battle/ssr3_battle_end_0.png`
+- 1354 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/homebox_2.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/homebox_2.png`
+- 1304 バイト × 2 件
+  - `SerialController/Template/ZA_Story_PIC/Common/2_select.png`
+  - `SerialController/Template/ZA_Template/link_trade/two_select.png`
+- 1283 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/homebox.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/homebox.png`
+- 1267 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/error.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/error.png`
+- 1231 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/code_ok_white.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/code_ok_white.png`
+- 1183 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/code_ok_black.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/code_ok_black.png`
+- 1134 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/nushinushi.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/nushinushi.png`
+- 1005 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story/vision/field_readiness/human_pet_casing.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/assets/debug/imported/vision/field_readiness/human_pet_casing.png`
+- 952 バイト × 2 件
+  - `SerialController/Template/ZA_Story_PIC/Supplemental/black_comment_arrow.png`
+  - `SerialController/Template/ZA_Template/link_trade/black_comment_arrow.png`
+- 890 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/home_ichiran.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/home_ichiran.png`
+- 867 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/call.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/call.png`
+- 763 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/messagewindow.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/messagewindow.png`
+- 722 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/language.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/language.png`
+- 634 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/flag.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/flag.png`
+- 598 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/north.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/north.png`
+- 554 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/select_answer.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/select_answer.png`
+- 525 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/fly.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/fly.png`
+- 442 バイト × 2 件
+  - `SerialController/Template/ZA_Story_PIC/Common/field.png`
+  - `SerialController/Template/ZA_Template/link_trade/field_hud.png`
+- 436 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/pin.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/pin.png`
+- 387 バイト × 2 件
+  - `SerialController/Template/ZA_Story_PIC/ActionPrompts/talk_ja_mask.png`
+  - `SerialController/Template/ZA_Story_PIC/ActionPrompts/talk_light_ja_mask.png`
+- 380 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/nushi_encount.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/nushi_encount.png`
+- 324 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/maru.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/maru.png`
+- 305 バイト × 2 件
+  - `SerialController/Template/ZA_Story_PIC/Common/field_back.png`
+  - `SerialController/Template/ZA_Template/link_trade/field_hud_back.png`
+- 296 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/autosave/auto_5_STORY_013_9561300_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/autosave/auto_5_STORY_013_9561300_1.png`
+- 255 バイト × 2 件
+  - `SerialController/Template/ZA_Story_PIC/ActionPrompts/exit_ja_mask.png`
+  - `SerialController/Template/ZA_Story_PIC/ActionPrompts/exit_light_ja_mask.png`
+- 252 バイト × 2 件
+  - `SerialController/Template/SV/Auto_story/messagewindow_1.png`
+  - `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/messagewindow_1.png`
+- 209 バイト × 2 件
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/autosave/auto_1_STORY_026_2254300_0.png`
+  - `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/autosave/auto_1_STORY_026_2254300_1.png`
+
+## Template 配下で同じ相対パスなのに内容が違う
+
+片方だけ更新された可能性がある。どちらが使われるかは Commands のテンプレートパス設定による。
+
+
+## 未使用候補
+
+ファイル名がどのソース・JSON にも書かれていない画像。実行時に組み立てる名前や、フォルダーごと読み込む使い方は検出できない。
+
+- `SerialController/Commands/PythonCommands/SSR/SSR3_Story/`（1 件、1.3MB）: noise_ball_detection_preview.png
+- `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/align_refs/`（274 件、391.4MB）: 1_STORY_001_0054.png, 1_STORY_004_0007.png, 1_STORY_004_0018.png, 1_STORY_004_0038.png, 1_STORY_004_0063.png, 1_STORY_004_0076.png, 1_STORY_005_0009_align.png, 1_STORY_005_0016_push.png, 1_STORY_005_0017_choose.png, 1_STORY_005_0019.png, 1_STORY_005_0020.png, 1_STORY_005_0021.png, 1_STORY_005_0021_align.door.png, 1_STORY_005_0021_align.png, 1_STORY_005_0023_menu.png, 1_STORY_005_0024.png, 1_STORY_005_0056_landmark.png, 1_STORY_005_0063_align.png, 1_STORY_005_0067_corner.png, 1_STORY_006_0001_user1.png, 1_STORY_006_0013_push.png, 1_STORY_006_0015_talk.png, 1_STORY_006_0018.png, 1_STORY_006_0020_talk.png, 1_STORY_006_0061_corner.png, 1_STORY_006_0080_approach.png, 1_STORY_006_0086_dialogue.png, 1_STORY_006_0087.png, 1_STORY_006_0088_landmark.png, 1_STORY_006_0099.png, 1_STORY_006_0110.png, 1_STORY_006_0110_align.png, 1_STORY_007_0002_exit.png, 1_STORY_007_0020_approach.png, 1_STORY_007_0022_dialogue_event_005617.png, 1_STORY_007_0038_align.png, 1_STORY_007_0042.png, 1_STORY_007_0075.png, 1_STORY_007_0097_align.png, 1_STORY_007_0118.png, 1_STORY_008_0021.png, 1_STORY_008_0043_landmark.png, 1_STORY_008_0065.png, 1_STORY_008_0085.png, 1_STORY_008_0090_stairs.png, 1_STORY_008_0092_yes.png, 1_STORY_008_0107_exit.png, 1_STORY_008_0109_corner.png, 1_STORY_008_0121_dialogue.png, 1_STORY_009_0006.png, 1_STORY_009_0044.png, 1_STORY_009_0062_talk.png, 1_STORY_009_0066_dialogue.png, 1_STORY_009_0068_r.png, 1_STORY_009_0070_yes.png, 1_STORY_009_0076_r.png, 1_STORY_009_0082.png, 1_STORY_009_0083.png, 1_STORY_009_0083_resume.png, 1_STORY_009_0089.png, 1_STORY_009_0124.png, 1_STORY_009_END.png, 1_STORY_010_0001.png, 1_STORY_010_0005.png, 1_STORY_010_0024.png, 1_STORY_010_0036.png, 1_STORY_010_0105.png, 1_STORY_010_0124_align.png, 1_STORY_010_0125.png, 1_STORY_010_0139_align.png, 1_STORY_011_0001.png, 1_STORY_011_0007_align.png, 1_STORY_011_0011.png, 1_STORY_011_0029_align.png, 1_STORY_011_0035_align.png, 1_STORY_011_0035_push.png, 1_STORY_011_0040.png, 1_STORY_011_0096_push.png, 1_STORY_011_0096_top1.png, 1_STORY_012_0001_exit.png, 1_STORY_012_0007.png, 1_STORY_012_0018.png, 1_STORY_012_0019.png, 1_STORY_012_0020.png, 1_STORY_012_0042.png, 1_STORY_012_0046_corner.png, 1_STORY_012_0047_gate.png, 1_STORY_012_0052_push.png, 1_STORY_012_0065_b.png, 1_STORY_013_0001.png, 1_STORY_013_0002_align.png, 1_STORY_013_0005.png, 1_STORY_013_0013_access.png, 1_STORY_013_0014.png, 1_STORY_013_0020_cmark.png, 1_STORY_013_0043_tutorial.png, 1_STORY_013_0044.png, 1_STORY_013_0077_switch.png, 1_STORY_013_0099_push.png, 1_STORY_014_0002.png, 1_STORY_014_0084_corner.png, 1_STORY_014_0106_check.png, 1_STORY_014_e5_seq.png, 1_STORY_014_e6e7_seq.png, 1_STORY_014_saveC.png, 1_STORY_015_0049.png, 1_STORY_015_0125.png, 1_STORY_015_0145.png, 1_STORY_016_0003_menu_wait.png, 1_STORY_016_0007_b.png, 1_STORY_016_0014.png, 1_STORY_016_0023.png, 1_STORY_016_0080_exit.png, 1_STORY_016_0103_align.png, 1_STORY_016_0126.png, 1_STORY_016_0130.png, 1_STORY_016_0150.png, 1_STORY_016_0151.png, 1_STORY_017_0002.png, 1_STORY_017_0079.png, 1_STORY_017_0080.png, 1_STORY_017_0105.png, 1_STORY_017_0111.png, 1_STORY_017_0115.png, 1_STORY_017_0117.png, 1_STORY_017_0118.png, 1_STORY_018_0001.png, 1_STORY_018_0030.png, 1_STORY_018_0031.png, 1_STORY_018_0042.png, 1_STORY_018_0064.png, 1_STORY_019_0016.png, 1_STORY_019_0018.png, 1_STORY_019_0062.png, 1_STORY_019_0141.png, 1_STORY_020_0001.png, 1_STORY_020_0013.png, 1_STORY_020_0019.png, 1_STORY_020_0079.png, 1_STORY_020_0084.png, 1_STORY_020_0086.png, 1_STORY_020_0098.png, 1_STORY_020_0115.png, 1_STORY_020_0120_push.png, 1_STORY_021_0001.png, 1_STORY_021_0005.png, 1_STORY_021_0006.png, 1_STORY_021_0012.png, 1_STORY_021_0100.png, 1_STORY_021_0114_dialogue.png, 1_STORY_022_0053.png, 1_STORY_022_0054_crystal.png, 1_STORY_022_0067.png, 1_STORY_022_0070.png, 1_STORY_022_0080_exit.png, 1_STORY_022_0084.png, 1_STORY_023_0001.png, 1_STORY_026_0045_home.png, 2_STORY_001_0099.png, 2_STORY_001_0100.png, 2_STORY_002_u115813_seq.png, 2_STORY_003_0008.png, 2_STORY_003_0089.png, 2_STORY_006_0083.png, 2_STORY_006_0084.png, 2_STORY_007_club_a4.png, 2_STORY_007_club_b_event.png, 2_STORY_007_club_b_seq.png, 2_STORY_007_k01.png, 2_STORY_008_club_h_q01.png, 2_STORY_008_club_i_q01.png, 2_STORY_009_boss_event.png, 2_STORY_009_seaside_castle_w01.png, 2_STORY_010_wx4216b_w01.png, 2_STORY_010_wx_event0.png, 2_STORY_011_0073.png, 2_STORY_012_0105_b.png, 2_STORY_012_wx4709m_w01.png, 2_STORY_014_0047_event_034906.png, 2_STORY_014_wx5325c_w02.png, 2_STORY_016_wx5832a_b.png, 2_STORY_016_wx5832a_w01.png, 2_STORY_016_wx5832e_w02.png, 2_STORY_016_wx5832w_r1.png, 2_STORY_017_wx0051a_w01.png, 3_STORY_001_wx0051g.png, 3_STORY_002_wx0253c_a1.png, 3_STORY_002_wx0253c_a5.png, 3_STORY_002_wx0253c_until.png, 3_STORY_002_wx0253d.png, 3_STORY_002_wx0253g.png, 3_STORY_003_wx0855c_a2.png, 3_STORY_003_wx0855d_a1.png, 3_STORY_003_wx0855h.png, 3_STORY_004_wx1610a_w01.png, 3_STORY_011_0076_dialogue.png, 4_STORY_005_court_c1b.png, 4_STORY_005_court_c3.png, 4_STORY_005_court_c5chk.png, 4_STORY_005_court_c6.png, 4_STORY_005_cova_j2_01.png, 4_STORY_005_cova_j2_n1_save_label.png, 4_STORY_005_cova_k2_01_q01.png, 4_STORY_006_0144.png, 4_STORY_006_cova_l2_02.png, 4_STORY_006_cova_l3_01_q01.png, 4_STORY_007_cova_n2_04.png, 4_STORY_007_cova_n2_10.png, 4_STORY_007_cova_o1_00.png, 4_STORY_009_0034p.png, 4_STORY_009_cova_p1_00_menu.png, 4_STORY_010_0063.png, 4_STORY_010_cova_p5_18.png, 4_STORY_010_cova_p6_01.png, 4_STORY_011_0153m.png, 4_STORY_011_cova_q1_01.png, 4_STORY_012_0072.png, 4_STORY_012_0080.png, 4_STORY_012_0092.png, 4_STORY_013_0001.png, 4_STORY_018_0001.png, 4_STORY_020_u145446_010w.png, 4_STORY_020_u145734_001w.png, 4_STORY_023_u150438_011w.png, 4_STORY_023_u150643_006w.png, 4_STORY_024_u151205_001w.png, 4_STORY_025_u152024_001p.png, 4_STORY_027_u152124_019face.png, 4_STORY_027_u152124_020p.png, 4_STORY_027_u152613_012w.png, 4_STORY_027_u153421_001talk.png, 4_STORY_030_u155913_006w.png, 4_STORY_031_u160142_001w.png, 4_STORY_031_u160205_001w.png, 4_STORY_034_u160926_001w.png, 4_STORY_035_u161019_001w.png, 4_STORY_036_u161513_000r.png, 4_STORY_036_u161513_002w.png, 4_STORY_036_u161513_006talk.png, 4_STORY_037_u161845_001ev.png, 4_STORY_037_u161845_019w.png, 4_STORY_038_u162213_003w.png, 4_STORY_039_u162311_005talk.png, 4_STORY_039_u162311_005wall.png, 4_STORY_039_u162311_026p.png, 4_STORY_039_u162819_001w.png, 4_STORY_040_u162819_001m.png, 5_STORY_001_u162819_005w.png, 5_STORY_001_u162819_005w2.png, 5_STORY_001_u162819_006ev.png, 5_STORY_001_u162819_020w.png, 5_STORY_002_u163052_008w.png, 5_STORY_002_u163052_021b.png, 5_STORY_002_u163246_001w.png, 5_STORY_003_u163246_020p.png, 5_STORY_003_u163500_001w.png, 5_STORY_004_u163622_001w.png, 5_STORY_004_u163622_018ev.png, 5_STORY_005_u163814_001w.png, 5_STORY_005_u163906_001w.png, 5_STORY_006_u163906_003c.png, 5_STORY_006_u163906_003m.png, 5_STORY_006_u163906_004m.png, 5_STORY_006_u163906_010c2.png, 5_STORY_006_u163906_031c2.png, 5_STORY_006_u163906_050c2.png, 5_STORY_006_u164336_001w.png, 5_STORY_007_u164517_011c2.png, 5_STORY_008_u164517_050c2.png, 5_STORY_008_u164948_012c2.png, 5_STORY_009_u165525_022c2.png, 5_STORY_009_u165525_059c2.png, 5_STORY_009_u165525_077c2.png, 5_STORY_010_u170530_006w.png
+- `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/battle_variants/`（2 件、1.9MB）: black_ace_battle_end_20261102.png, black_ace_battle_result_20261102_half.png
+- `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/direct_newgame/single_screen_layout_20261028/`（1 件、0.6MB）: source_20261028_202637.png
+- `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/event_refs/`（5 件、7.2MB）: 03285.10_1.png, 03285.10_2.png, 03298.20_2.png, u125404_data_got_1310.png, u135435_noise_wave_1700.png
+- `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/screen_refs/`（124 件、178.6MB）: 1_STORY_005_0009_align_ref.png, 1_STORY_005_0063_align_ref.png, 1_STORY_005_0067_wave.png, 1_STORY_005_0070_align_ref.png, 1_STORY_005_pad_arrival.png, 1_STORY_005_wave_corner.png, 1_STORY_006_0080_align_ref.png, 1_STORY_006_butterfly_cyber_460.png, 1_STORY_007_0038_align_ref.png, 1_STORY_007_0097_align_ref.png, 1_STORY_007_cafeteria_54072.png, 1_STORY_007_entry.png, 1_STORY_007_house_front.png, 1_STORY_007_living_room.png, 1_STORY_007_park_5590.png, 1_STORY_007_park_entry.png, 1_STORY_007_route_55573.png, 1_STORY_007_school_gate.png, 1_STORY_007_wavein_5706.png, 1_STORY_008_club_6544.png, 1_STORY_008_club_after_6591.png, 1_STORY_008_club_door_6509.png, 1_STORY_008_corner_w.png, 1_STORY_008_outside_home.png, 1_STORY_008_south_cross.png, 1_STORY_009_access.png, 1_STORY_009_end_81025.png, 1_STORY_009_luna_7981.png, 1_STORY_009_mall_7935.png, 1_STORY_009_mall_access_7855.png, 1_STORY_009_program_7737.png, 1_STORY_010_0116_align_ref.png, 1_STORY_010_0124_align_ref.png, 1_STORY_010_0139_align_ref.png, 1_STORY_011_0007_align_ref.png, 1_STORY_011_0029_align_ref.png, 1_STORY_011_0035_align_ref.png, 1_STORY_011_1f_arrival.png, 1_STORY_011_bus_menu.png, 1_STORY_011_school_1f.png, 1_STORY_012_hall_10444.png, 1_STORY_012_school_out.png, 1_STORY_013_0002_align_ref.png, 1_STORY_013_access.png, 1_STORY_013_ball_on_c_11090.png, 1_STORY_013_entry.png, 1_STORY_013_wavein_10848.png, 1_STORY_014_c1_pushed_1185.png, 1_STORY_014_entry.png, 1_STORY_014_saveD_rec6.png, 1_STORY_015_crosswalk_1311.png, 1_STORY_015_gate_event_1319.png, 1_STORY_016_2f_hall_13841.png, 1_STORY_016_crosswalk_1398.png, 1_STORY_016_floor_menu_1f.png, 1_STORY_017_house_front_15301.png, 1_STORY_017_science_junction_14522.png, 1_STORY_017_town_14363.png, 1_STORY_018_0159_card_161886.png, 1_STORY_018_guard_15487.png, 1_STORY_019_conveyor_16940.png, 1_STORY_019_dressing_16865.png, 1_STORY_019_misora_166800.png, 1_STORY_019_misora_live_20261108_003043.png, 1_STORY_019_purple_17108.png, 1_STORY_019_waveroad_16913.png, 1_STORY_020_platform_17149.png, 1_STORY_021_corridor_18822.png, 1_STORY_021_staff_18843.png, 1_STORY_021_stage_18096.png, 1_STORY_021_waveout_18775.png, 1_STORY_022_access_18989.png, 1_STORY_022_ice_19103.png, 1_STORY_022_stage_entry_19360.png, 1_STORY_022_station_18925.png, 1_STORY_022_studio_outside_19603.png, 1_STORY_022_stuntcar_cyber_19802.png, 1_STORY_022_waveroad_18943.png, 1_STORY_022_waveroad_ramp_19734.png, 1_STORY_025_cyber3_pad_21678.png, 1_STORY_026_door_front.png, 1_STORY_026_living_room.png, 2_STORY_001_0016_card_230834.png, 3_STORY_001_0063_card_387901.png, 4_STORY_005_court_corner.png, 4_STORY_005_court_noisewave_found.png, 4_STORY_005_cova_u135435_0215.png, 4_STORY_005_cova_u135435_1199.png, 4_STORY_005_cova_u135435_1367.png, 4_STORY_005_cova_u135435_1542.png, 4_STORY_005_cova_u135723_0319.png, 4_STORY_005_cova_u135723_0933.png, 4_STORY_005_cova_u135723_1100.png, 4_STORY_006_cova_u135934_0365.png, 4_STORY_006_cova_u135934_2286.png, 4_STORY_006_cova_u135934_2469.png, 4_STORY_020_2f_5a_door.png, 5_STORY_001_0048_card_851757.png, 5_STORY_006_item1_corner_rec.png, 5_STORY_006_item2_corner_rec.png, 5_STORY_006_item3_corner_rec.png, joca_menu_u162819_0630.png, joca_menu_u162819_1031.png, joca_noise_start_u152024_0060.png, joca_noise_start_u152124_2358.png, joca_noise_start_u152613_0946.png, joca_noise_start_u153421_1457.png, joca_noise_start_u161513_0648.png, joca_noise_start_u162311_0706.png, joca_noise_start_u162311_2398.png, joca_save_u151333_0450.png, joca_save_u152124_0784.png, joca_save_u152613_0200.png, joca_save_u152859_0304.png, joca_save_u161513_0108.png, joca_save_u162311_0111.png, joca_save_u162311_1058.png, joca_wall_u161513_0600.png, meteor_item12_corner_rec.png, meteor_item4_corner_rec.png, meteor_item5_corner_rec.png, meteor_item6_corner_rec.png, meteor_item7_corner_rec.png, meteor_item9_corner_rec.png
+- `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/works/collab/packets/scenes/S006/`（4 件、0.3MB）: S006_00403.65.jpg, S006_00405.30.jpg, S006_00419.75.jpg, S006_00428.50.jpg
+- `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/works/collab/packets/scenes/S093/`（9 件、0.6MB）: S093_02494.40.jpg, S093_02503.00.jpg, S093_02508.10.jpg, S093_02511.00.jpg, S093_02515.50.jpg, S093_02519.50.jpg, S093_02522.50.jpg, S093_02525.10.jpg, S093_02529.00.jpg
+- `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/works/dev/clips/`（1 件、1.0MB）: 023_missing_event_compare.png
+- `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/works/tools/live/`（1 件、1.5MB）: where_main.png
+- `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v3/Command/vision/lower/`（7 件、0.0MB）: dealer_code.png, hexagon_card.png, orange_card.png, school_card.png, sp_code2.png, zl_door.png, zl_wizard.png
+- `SerialController/Commands/PythonCommands/SSR/SSR_Building/pic/ssr1/version/`（3 件、0.1MB）: 2026-07-11_11-19-35.png, 2026-07-11_11-19-38.png, 2026-07-11_11-19-41.png
+- `SerialController/Commands/PythonCommands/SSR/SSR_Building/pic/ssr2/version/`（3 件、0.1MB）: 2026-07-11_11-19-51.png, 2026-07-11_11-19-54.png, 2026-07-11_11-19-56.png
+- `SerialController/Commands/PythonCommands/SSR/SSR_Building/pic/ssr3/noises/`（12 件、0.3MB）: 2026-07-11_11-18-47.png, 2026-07-11_11-18-51.png, 2026-07-11_11-18-54.png, 2026-07-11_11-18-56.png, 2026-07-11_11-19-00.png, 2026-07-11_11-19-02.png, 2026-07-11_11-19-05.png, 2026-07-11_11-19-09.png, 2026-07-11_11-19-12.png, 2026-07-11_11-19-14.png, 2026-07-11_11-19-18.png, 2026-07-11_11-20-17.png
+- `SerialController/Commands/PythonCommands/SSR/SSR_Building/ssr3/assets/cards/`（396 件、27.6MB）: No002.png, No003.png, No004.png, No005.png, No006.png, No007.png, No008.png, No009.png, No010.png, No011.png, No012.png, No013.png, No014.png, No015.png, No016.png, No017.png, No018.png, No019.png, No020.png, No021.png, No022.png, No023.png, No024.png, No025.png, No026.png, No027.png, No028.png, No029.png, No030.png, No031.png, No032.png, No033.png, No034.png, No035.png, No036.png, No037.png, No038.png, No039.png, No040.png, No041.png, No042.png, No043.png, No044.png, No045.png, No046.png, No047.png, No048.png, No049.png, No050.png, No051.png, No052.png, No053.png, No054.png, No055.png, No056.png, No057.png, No058.png, No059.png, No060.png, No061.png, No062.png, No063.png, No064.png, No065.png, No066.png, No067.png, No068.png, No069.png, No070.png, No071.png, No072.png, No073.png, No074.png, No075.png, No076.png, No077.png, No078.png, No079.png, No080.png, No081.png, No082.png, No083.png, No084.png, No085.png, No086.png, No087.png, No088.png, No089.png, No090.png, No091.png, No092.png, No093.png, No094.png, No095.png, No096.png, No097.png, No098.png, No099.png, No100.png, No101.png, No102.png, No103.png, No104.png, No105.png, No106.png, No107.png, No108.png, No109.png, No110.png, No111.png, No112.png, No113.png, No114.png, No115.png, No116.png, No117.png, No118.png, No119.png, No120.png, No121.png, No122.png, No123.png, No124.png, No125.png, No126.png, No127.png, No128.png, No129.png, No130.png, No131.png, No132.png, No133.png, No134.png, No135.png, No136.png, No137.png, No138.png, No139.png, No140.png, No141.png, No142.png, No143.png, No144.png, No145.png, No146.png, No147.png, No148.png, No149.png, No150.png, No151.png, No152.png, No153.png, No154.png, No155.png, No156.png, No157.png, No158.png, No159.png, No160.png, No161.png, No162.png, No163.png, No164.png, No165.png, No166.png, No167.png, No168.png, No169.png, No170.png, No171.png, No172.png, No173.png, No174.png, No175.png, No176.png, No177.png, No178.png, No179.png, No180.png, No181.png, No182.png, No183.png, No184.png, No185.png, No186.png, No187.png, No188.png, No189.png, No190.png, No191.png, No192.png, No193.png, No194.png, No195.png, No196.png, No197.png, No198.png, No199.png, No200.png, No201.png, No202.png, No203.png, No204.png, No205.png, No206.png, No207.png, No208.png, No209.png, No210.png, No211.png, No212.png, No213.png, No214.png, No215.png, No216.png, No217.png, No218.png, No219.png, No220.png, No221.png, No222.png, No223.png, No224.png, No225.png, No226.png, No227.png, No228.png, No229.png, No230.png, No231.png, No232.png, No233.png, No234.png, No235.png, No236.png, No237.png, No238.png, No239.png, No240.png, No241.png, No242.png, No243.png, No244.png, No245.png, No246.png, No247.png, No248.png, No249.png, No250.png, No251.png, No252.png, No253.png, No254.png, No255.png, No256.png, No257.png, No258.png, No259.png, No260.png, No261.png, No262.png, No263.png, No264.png, No265.png, No266.png, No267.png, No268.png, No269.png, No270.png, No271.png, No272.png, No273.png, No274.png, No275.png, No276.png, No277.png, No278.png, No279.png, No280.png, No281.png, No282.png, No283.png, No284.png, No285.png, No286.png, No287.png, No288.png, No289.png, No290.png, No291.png, No292.png, No293.png, No294.png, No295.png, No296.png, No297.png, No298.png, No299.png, No300.png, No301.png, No302.png, No303.png, No304.png, No305.png, No306.png, No307.png, No308.png, No309.png, No310.png, No311.png, No312.png, No313.png, No314.png, No315.png, No316.png, No317.png, No318.png, No319.png, No320.png, No321.png, No322.png, No323.png, No324.png, No325.png, No326.png, No327.png, No328.png, No329.png, No330.png, No331.png, No332.png, No333.png, No334.png, No335.png, No336.png, No337.png, No338.png, No339.png, No340.png, No341.png, No342.png, No343.png, No344.png, No345.png, No346.png, No347.png, No348.png, No349.png, No350.png, No351.png, No352.png, No353.png, No354.png, No355.png, No356.png, No357.png, No358.png, No359.png, No360.png, No361.png, No362.png, No363.png, No364.png, No365.png, No366.png, No367.png, No368.png, No369.png, No370.png, No371.png, No372.png, No373.png, No374.png, No375.png, No376.png, No377.png, No378.png, No379.png, No380.png, No381.png, No382.png, No383.png, No384.png, No385.png, No386.png, No387.png, No388.png, No389.png, No390.png, No391.png, No392.png, No393.png, No394.png, No395.png, No396.png, No397.png
+- `SerialController/Commands/PythonCommands/ZA/SV_okurimono/おくりもの自動受け取り/Template/SV/Auto_story/`（10 件、0.2MB）: bourutown.png, eventkaiwa.png, home_ichiran.png, keyboard_1.png, keyboard_2.png, kouminkan.png, midorinokamen.png, north.png, nushinushi_1.png, onitaizi.png
+- `SerialController/Commands/PythonCommands/ZA/ZA_story/`（1 件、0.2MB）: lab_places_20261120.jpg
+- `SerialController/Commands/PythonCommands/ZA/ZA_story/error_records/`（8 件、6.0MB）: 20261114_145202_recover_01.png, 20261114_145246_last_error.png, 20261114_160349_recover_01.png, 20261114_160450_recover_02.png, 20261115_041156_last_error.png, 20261118_030626_last_error.png, 20261119_115946_last_error.png, 20261121_002613_last_error.png
+- `SerialController/Template/SV/Auto_story/`（10 件、0.2MB）: bourutown.png, eventkaiwa.png, home_ichiran.png, keyboard_1.png, keyboard_2.png, kouminkan.png, midorinokamen.png, north.png, nushinushi_1.png, onitaizi.png
+- `SerialController/Template/ZA_Story_PIC/Common/`（1 件、0.0MB）: 2_select - コピー.png
+- `SerialController/Template/ZA_Story_PIC/LockOnNames/`（4 件、0.0MB）: bunnelby.png, mareep.png, pikachu.png, scatterbug.png
+- `SerialController/Template/ZA_Story_PIC/Supplemental/`（3 件、0.0MB）: early_help_lstick.png, early_help_question_inner.png, early_help_question_masked.png
+
+## 名前を実行時に組み立てている可能性があるもの
+
+ファイル名そのものはソースにないが、末尾（例: `_name.png`）や連番の前の部分（例: `digit_`）がソースにある。未使用候補には入れていない。
+
+- `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/vision/screen_refs/`（4 件、5.7MB）: 1_STORY_008_busstop_left_live.png, 1_STORY_014_corner_c_live.png, 1_STORY_014_left_corner_live.png, 1_STORY_014_n2_crossed_live.png
+- `SerialController/Commands/PythonCommands/SSR/SSR3_Story_v2/works/tools/live/`（1 件、1.0MB）: where_2.png
+- `SerialController/Template/ZA_Story_PIC/LockOnNames/`（4 件、0.0MB）: bunnelby_mask.png, mareep_mask.png, pikachu_mask.png, scatterbug_mask.png
+- `SerialController/Template/ZA_Story_PIC/Supplemental/`（2 件、0.0MB）: early_help_lstick_mask.png, early_help_question_masked_mask.png
+- `SerialController/Template/ZA_Template/link_trade/`（10 件、0.0MB）: count_digit_0.png, count_digit_1.png, count_digit_2.png, count_digit_3.png, count_digit_4.png, count_digit_5.png, count_digit_6.png, count_digit_7.png, count_digit_8.png, count_digit_9.png
+- `SerialController/Template/ZA_Template/map_travel/`（99 件、1.3MB）: ART_MUSEUM_name.png, BATTLE_ZONE_name.png, BATTLE_ZONE_pic.png, CAFE_ALAMODE_name.png, CAFE_BATAILLE_name.png, CAFE_CANCODOR_name.png, CAFE_FOCUS_name.png, CAFE_HITOMISHIRI_name.png, CAFE_HITOMISHIRI_pic.png, CAFE_KAWAIGARI_name.png, CAFE_KAWAIGARI_pic.png, CAFE_NOUVEAU2_name.png, CAFE_NOUVEAU2_pic.png, CAFE_NOUVEAU3_name.png, CAFE_NOUVEAU3_pic.png, CAFE_NOUVEAU_name.png, CAFE_NOUVEAU_pic.png, CAFE_OTOKOMAE_name.png, CAFE_OTOKOMAE_pic.png, CAFE_PARTENAIRE_name.png, CAFE_RETAKE_name.png, CAFE_SLALOM_name.png, CAFE_SOLEIL_name.png, CAFE_TOTO_name.png, CAFE_TWISTER_name.png, CAFE_ULTIMATE_name.png, CAFE_ULTIMATE_pic.png, CENTER_BERU_name.png, CENTER_BERU_pic.png, CENTER_BLUE_name.png, CENTER_BLUE_pic.png, CENTER_IBERU_name.png, CENTER_IBERU_pic.png, CENTER_JAUNE_name.png, CENTER_JAUNE_pic.png, CENTER_MEDIO_name.png, CENTER_MEDIO_pic.png, CENTER_PLANTAN_name.png, CENTER_PLANTAN_pic.png, CENTER_ROSE_SQUARE_name.png, CENTER_ROSE_SQUARE_pic.png, CENTER_ROSE_name.png, CENTER_ROSE_pic.png, CENTER_ROUGE_name.png, CENTER_ROUGE_pic.png, FURADARI_CAFE_name.png, FURADARI_CAFE_pic.png, HANSAM_HOUSE_name.png, HANSAM_HOUSE_pic.png, HOTEL_SURREALISH_name.png, HOTEL_Z_name.png, HOTEL_Z_pic.png, JUSTICE_DOJO_name.png, MEDIO_PLAZA_name.png, MEDIO_PLAZA_pic.png, MIARE_STATION_name.png, MIARE_STATION_pic.png, POKEMON_LAB_name.png, POKEMON_LAB_pic.png, QUASAR_name.png, QUASAR_pic.png, RACINE_name.png, RESTAURANT_FUTSU_name.png, RESTAURANT_FUTSU_pic.png, RESTAURANT_KIWAMI_name.png, RESTAURANT_KIWAMI_pic.png, RISTORANTE_NIRYU_name.png, RISTORANTE_NIRYU_pic.png, ROLLING_DREAMER_name.png, ROLLING_DREAMER_pic.png, SABI_OFFICE_name.png, SABI_OFFICE_pic.png, SEWER_1_name.png, SEWER_1_pic.png, SEWER_2_name.png, SEWER_2_pic.png, W_ZONE10_name.png, W_ZONE11_name.png, W_ZONE12_name.png, W_ZONE13_name.png, W_ZONE14_name.png, W_ZONE15_name.png, W_ZONE16_name.png, W_ZONE17_name.png, W_ZONE18_name.png, W_ZONE19_name.png, W_ZONE1_name.png, W_ZONE1_pic.png, W_ZONE20_name.png, W_ZONE2_name.png, W_ZONE3_name.png, W_ZONE3_pic.png, W_ZONE4_name.png, W_ZONE5_name.png, W_ZONE6_name.png, W_ZONE7_name.png, W_ZONE7_pic.png, W_ZONE8_name.png, W_ZONE9_name.png
+- `SerialController/Template/ZA_Template/reward_wins/`（10 件、0.0MB）: digit_0.png, digit_1.png, digit_2.png, digit_3.png, digit_4.png, digit_5.png, digit_6.png, digit_7.png, digit_8.png, digit_9.png

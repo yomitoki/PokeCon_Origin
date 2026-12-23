@@ -186,7 +186,24 @@ def _read_json(path, default=None):
         return default
 
 
+# チャンネルの本数制限（uploadLimitExceeded）は直近24時間の本数で決まり、少しずつ空く。1回だけ試して断られたら次もこの間隔で待つ
+UPLOAD_LIMIT_RETRY_SECONDS = 3.0 * 60.0 * 60.0
+
+
+def _is_youtube_upload_limit_error(error):
+    """Return whether the channel's own upload count limit refused the video.
+
+    2026-12-23: YouTube answered HTTP 400 (not the documented 403) with reason
+    uploadLimitExceeded.  Waiting repairs it, so it is not a permanent 400.
+    """
+    text = str(error or "").lower()
+    return (("youtube api http 400" in text or "youtube api http 403" in text)
+            and "uploadlimitexceeded" in text)
+
+
 def _is_youtube_quota_error(error):
+    if _is_youtube_upload_limit_error(error):
+        return True
     text = str(error or "").lower()
     if "youtube api http 403" in text:
         # YouTube reports project/daily upload exhaustion as HTTP 403 on some
@@ -244,6 +261,8 @@ def _quota_window_retry_after_epoch(error):
 def _quota_retry_after_epoch(error, now_epoch=None):
     """Resolve the next safe retry without spending daily insert quota."""
     now_epoch = time.time() if now_epoch is None else float(now_epoch)
+    if _is_youtube_upload_limit_error(error):
+        return now_epoch + UPLOAD_LIMIT_RETRY_SECONDS
     window_retry = _quota_window_retry_after_epoch(error)
     if window_retry:
         return max(now_epoch, window_retry)
@@ -307,6 +326,7 @@ def _mark_job_quota_waiting(path, job, error, now_epoch=None,
     job["quota_attempts"] = int(job.get("quota_attempts", 0) or 0) + 1
     job.pop("upload_attention_required_at", None)
     job.pop("upload_attention_error", None)
+    job.pop("permanent_request_error_at", None)
     _atomic_json(path, job)
     return retry_epoch
 
@@ -325,6 +345,16 @@ def _archive_active_upload_error(job):
     return True
 
 
+def _job_updated_epoch(job, now_epoch):
+    """Return when the job was last written (never later than now)."""
+    try:
+        updated = datetime.datetime.fromisoformat(
+            str(job.get("updated_at", "") or "")).timestamp()
+    except (TypeError, ValueError, OSError, OverflowError):
+        return float(now_epoch)
+    return min(float(now_epoch), updated)
+
+
 def _recover_retryable_legacy_errors(queue_dir, paths, now_epoch=None):
     """Migrate jobs created before permanent-error/quota classification."""
     now_epoch = time.time() if now_epoch is None else float(now_epoch)
@@ -333,7 +363,9 @@ def _recover_retryable_legacy_errors(queue_dir, paths, now_epoch=None):
     # others omit it.  Reuse the known daily boundary for all of them instead
     # of letting a conservative now+24h fallback postpone the whole queue.
     known_quota_retry = 0.0
+    upload_limit_retry = 0.0
     has_legacy_quota = False
+    has_daily_quota = False
     for path in paths:
         snapshot = _read_json(path, {})
         if not isinstance(snapshot, dict):
@@ -343,14 +375,24 @@ def _recover_retryable_legacy_errors(queue_dir, paths, now_epoch=None):
         if (status in ("failed", UPLOAD_ATTENTION_REQUIRED)
                 and _is_youtube_quota_error(error)):
             has_legacy_quota = True
+            if _is_youtube_upload_limit_error(error):
+                # Count the wait from the refusal, not from this migration.
+                upload_limit_retry = max(
+                    upload_limit_retry,
+                    _job_updated_epoch(snapshot, now_epoch)
+                    + UPLOAD_LIMIT_RETRY_SECONDS)
+                continue
+            has_daily_quota = True
             known_quota_retry = max(
                 known_quota_retry,
                 _quota_window_retry_after_epoch(error))
     if has_legacy_quota:
-        quota_retry = max(
-            now_epoch,
-            known_quota_retry or _quota_retry_after_epoch(
-                "", now_epoch=now_epoch))
+        quota_retry = max(now_epoch, upload_limit_retry)
+        if has_daily_quota:
+            quota_retry = max(
+                quota_retry,
+                known_quota_retry or _quota_retry_after_epoch(
+                    "", now_epoch=now_epoch))
         # Fail safely: publish the queue-wide stop before rewriting any job.
         # If this durable write fails, every job retains its old actionable
         # state and a later watchdog run can retry the migration.

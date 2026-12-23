@@ -8,3 +8,13 @@ _codex_tmp/
 artifacts/
 ZA_STORY_RESET_AUDIT_*
 tests/
+
+# バックアップ用にソース一式をまとめた zip
+/Poke-Controller-Modified-Extension-master*.zip
+
+# Claude Code の個人設定と作業用コピー（共有する .claude/settings.json は除外しない）
+**/.claude/settings.local.json
+**/.claude/worktrees/
+
+# VS Code 拡張（Python Import Helper）が自動で作る補完データ
+.vscode/PythonImportHelper-v2-Completion.json

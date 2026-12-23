@@ -696,6 +696,59 @@
         "other_frames_max_score": 0.8966,
         "note": "0.9未満の最大は別場面の「A 話しかける」（0.8966）。他の文字での一致なし"
       }
+    },
+    {
+      "id": "enter_light_ja",
+      "language": "ja",
+      "text": "A はいる",
+      "picture": "POKEMON_ZA_IN_MARKER",
+      "pictures": [
+        "POKEMON_ZA_IN_MARKER"
+      ],
+      "template_path": "Template/ZA_Story_PIC/ActionPrompts/enter_light_ja.png",
+      "mask_path": "Template/ZA_Story_PIC/ActionPrompts/enter_light_ja_mask.png",
+      "template_crop": null,
+      "crop": [
+        600,
+        250,
+        900,
+        650
+      ],
+      "threshold": 0.9,
+      "use_gray": true,
+      "match_mode": "zncc",
+      "source": {
+        "kind": "live_bridge_frame",
+        "path": "pokecon_ctl.py --pane 2 frame（2026-12-22 02:42、png）",
+        "sha256": "c0a6d3c000debadd0aec6a7d0232195465ed2bb059cc7287e99d1e89e5f77da1",
+        "frame_shape": [
+          720,
+          1280,
+          3
+        ],
+        "crop": [
+          689,
+          414,
+          770,
+          439
+        ],
+        "active_state": "2_STORY_MAPPING_38",
+        "note": "2番ワイルドゾーンの入口、明るい石畳の上の「A はいる」。元の enter_ja は止まっている間ずっと 0.80〜0.84 で、表示中に見逃して 37→38 を7回繰り返した（2026-12-22 02:23〜02:28 副画面、F163）",
+        "bgr_pixels_sha256": "44d6cae358a3da9c1c44b6c1abf65e24209acf6e3fa73ecc682cb4f174a2a54c",
+        "crop_bgr_pixels_sha256": "8724cd4dbd6ea31a213a1de813c0f59dbc7730e5fbb667987f044da510c4d6e3"
+      },
+      "mask_method": "enter_ja_mask.png (same glyph layout, text and A disc only)",
+      "template_sha256": "634c9cbf63d622a9dd6fe71d04cf3afddc6ac2585299a73147a1b901af3b9187",
+      "mask_sha256": "93865a8675982385945563132464d512a8efddbe33362b569f8e6bf49f3ed9c2",
+      "status": "verified_live_frames_and_offline_crosscheck",
+      "mask_pixels": 1056,
+      "validation": {
+        "same_scene_frames": 49,
+        "same_scene_min_score": 0.969,
+        "other_enter_scene_score": 0.92,
+        "talk_prompt_same_place_score": 0.733,
+        "note": "同じ場面の別の2回（02:40・02:42）で 0.969〜1.000。MAPPING_44 の入口（緑の柵）0.920。同じ位置の「A 話しかける」は最高 0.733"
+      }
     }
   ],
   "notes": [

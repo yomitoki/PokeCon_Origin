@@ -693,6 +693,10 @@ class KeyPress:
         self.holdButton = unique
         self.format.resetAllButtons()
         self.format.unsetHat()
+        # スティックも中央へ戻してから、holdButton の分だけ傾け直す。
+        # 2026-11-11: ブリッジの stick 入力を離した後も前回の傾きが残り、主人公が
+        # 走り続けたり、ゲーム再起動中の HOME でカーソルが下段へ動き続けたりした。
+        self.format.resetAllDirections()
         self.input([])
 
     def neutral(self):

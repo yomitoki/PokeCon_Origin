@@ -207,6 +207,14 @@ def camera_reader_backoff(frame_interval, read_elapsed):
     return max(0.0, interval - elapsed)
 
 
+# 読み取りが失敗し続けた（USB の瞬断・ドライバーの停止など）とき、同じ Camera ID を
+# 開き直すまでの秒数。DirectShow は一度止まると read() が False を返し続け、開き直さない
+# 限り映像が戻らない。正常時は 1/60 秒ごとに届くので、5 秒は通常の揺らぎと区別できる。
+CAMERA_STALL_REOPEN_SECONDS = 5.0
+# 開き直しを繰り返すときの待ちの上限（2, 4, 6 ... 秒と伸ばし、30 秒で止める）。
+CAMERA_STALL_REOPEN_MAX_DELAY = 30.0
+
+
 def camera_frame_freshness_timeout(fps):
     """Return how long the latest captured frame may be used by consumers.
 
@@ -274,6 +282,11 @@ class Camera:
         self._fps_measure_frames = 0
         self._last_frame_received_at = 0.0
         self._frame_ready_event = threading.Event()
+        # 映像が止まったときの自動の開き直し用。利用者の開く・閉じる操作ごとに
+        # generation を進め、古い開き直しが利用者の切り替えを上書きしないようにする。
+        self._camera_id = None
+        self._camera_generation = 0
+        self._camera_stall_reopens = 0
 
         self._logger = getLogger(__name__)
         self._logger.addHandler(NullHandler())
@@ -329,6 +342,8 @@ class Camera:
 
     def openWindow(self, hwnd: int):
         with self._camera_lifecycle_lock:
+            self._camera_generation += 1
+            self._camera_id = None
             return self._open_window_locked(hwnd)
 
     def _open_window_locked(self, hwnd: int):
@@ -568,10 +583,15 @@ class Camera:
 
     def openCamera(self, cameraId: int):
         with self._camera_lifecycle_lock:
+            self._camera_generation += 1
+            self._camera_stall_reopens = 0
             return self._open_camera_locked(cameraId)
 
     def _open_camera_locked(self, cameraId: int):
-        self.destroy()
+        # 公開の destroy() は generation を進めるため、ここ（利用者の openCamera と
+        # 自動の開き直しの共通部分）では内部の後始末だけを行う。
+        self._destroy_locked()
+        self._camera_id = cameraId
 
         if os.name == "nt":
             self._logger.debug("NT OS")
@@ -651,6 +671,8 @@ class Camera:
         self._camera_reader_stop = stop_event
 
         def read_latest_frames():
+            last_ok = time.monotonic()
+            frames = 0
             while not stop_event.is_set() and self.camera is capture:
                 cycle_started = time.monotonic()
                 try:
@@ -658,6 +680,8 @@ class Camera:
                         ok, frame = capture.read()
                 except Exception as error:
                     self._logger.warning("Camera reader failed: %s", error)
+                    if not stop_event.is_set():
+                        self._schedule_camera_reopen(capture, "読み取りエラーで止まった")
                     break
                 if ok and frame is not None:
                     # A complete ndarray assignment is atomic under CPython.
@@ -666,7 +690,20 @@ class Camera:
                     self.image_bgr = frame
                     self._frame_sequence += 1
                     self._note_frame_received()
+                    last_ok = time.monotonic()
+                    frames += 1
+                    if frames == 60 and self._camera_stall_reopens:
+                        # 開き直し後に映像が続いたら、次の停止の待ちを最短へ戻す。
+                        self._camera_stall_reopens = 0
                 else:
+                    if (time.monotonic() - last_ok
+                            >= CAMERA_STALL_REOPEN_SECONDS
+                            and not stop_event.is_set()):
+                        if self._schedule_camera_reopen(
+                                capture, "{:.0f}秒届かなかった".format(
+                                    time.monotonic() - last_ok)):
+                            break
+                        last_ok = time.monotonic()
                     stop_event.wait(0.02)
                     continue
                 # Some DirectShow drivers return the latest buffer immediately
@@ -681,6 +718,44 @@ class Camera:
         self._camera_reader_thread = threading.Thread(
             target=read_latest_frames, daemon=True, name="CameraCaptureReader")
         self._camera_reader_thread.start()
+
+    def _schedule_camera_reopen(self, capture, reason):
+        """映像が止まった Camera ID を、別スレッドで開き直す（読み取りスレッドからは閉じない）。"""
+        camera_id = self._camera_id
+        if camera_id is None or self.camera is not capture:
+            return False
+        generation = self._camera_generation
+        self._camera_stall_reopens += 1
+        delay = min(CAMERA_STALL_REOPEN_MAX_DELAY,
+                    2.0 * (self._camera_stall_reopens - 1))
+        threading.Thread(
+            target=self._reopen_camera_after_stall,
+            args=(capture, generation, camera_id, reason, delay),
+            daemon=True, name="CameraStallReopen").start()
+        return True
+
+    def _reopen_camera_after_stall(self, capture, generation, camera_id, reason, delay):
+        attempt = 0
+        while True:
+            if delay > 0:
+                time.sleep(delay)
+            with self._camera_lifecycle_lock:
+                # 利用者が開き直した・切り替えた・閉じた後は何もしない。
+                if self._camera_generation != generation:
+                    return
+                if attempt == 0 and self.camera is not capture:
+                    return
+                attempt += 1
+                message = "Camera ID {} の映像が{}ため開き直します（{}回目）".format(
+                    camera_id, reason, self._camera_stall_reopens + attempt - 1)
+                print("[Camera] " + message)
+                self._logger.warning(message)
+                try:
+                    if self._open_camera_locked(camera_id):
+                        return
+                except Exception as error:
+                    self._logger.warning("Camera reopen failed: %s", error)
+            delay = min(CAMERA_STALL_REOPEN_MAX_DELAY, 2.0 * attempt + 2.0)
 
     def isOpened(self):
         with self._camera_lifecycle_lock:
@@ -825,6 +900,8 @@ class Camera:
 
     def destroy(self):
         with self._camera_lifecycle_lock:
+            # 利用者・終了処理からの停止。待っている自動の開き直しを取り消す。
+            self._camera_generation += 1
             return self._destroy_locked()
 
     def _destroy_locked(self):

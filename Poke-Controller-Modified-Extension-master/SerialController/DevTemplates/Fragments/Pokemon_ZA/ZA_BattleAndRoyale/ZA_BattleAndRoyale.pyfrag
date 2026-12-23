@@ -78,7 +78,17 @@ def ZA_battle_reword_recovery(self, max_press_count=10):
 
 def ZA_battle_missing_field_recovery(
         self, counter_key="battle", enabled=True,
-        attack_ready=False, before_recovery=None):
+        attack_ready=False, before_recovery=None, field_missing=None,
+        battle_hud=False):
+    # battle_hud: 呼び出し元が戦闘中の表示（逃げる・上のボール）を確かめた時に True。手持ちのアイコンが半透明で
+    # 一致しなくても、FIELD と Lv. が無ければ戦闘中の固まりとして数える（12/1 F096 5_STORY_KARASUBA_40）。
+    # 次のポケモンを選ぶ SELECT の画面は FIELD も Lv. も出ないが、固まりではない。
+    def battle_ui_visible():
+        return bool(self.image_check("POKEMON_ZA_FIELD_W")
+                    or self.image_check("POKEMON_ZA_FIELD_BACK_W")
+                    or self.image_check("POKEMON_ZA_BATTLE_ACTIVE_LEVEL")
+                    or self.image_check("POKEMON_ZA_SELECT"))
+
     count_name = (
         "_za_battle_missing_field_count_" + str(counter_key))
     # X復帰の報酬表示とXメニューは、FIELD消失回数や
@@ -104,10 +114,14 @@ def ZA_battle_missing_field_recovery(
         setattr(self, count_name, 0)
         return False
 
-    battle_without_field = (
+    # 補助機は FIELD の判定が mode で変わらず下の式が常に偽になるので、呼び出し元が判定を渡す。
+    if field_missing is None and battle_hud:
+        # FIELD の HARD 判定はアイコンの一致も含むので、ここでは FIELD の印だけを見る。
+        field_missing = not battle_ui_visible()
+    battle_without_field = (bool(field_missing) if field_missing is not None else (
         (not bool(self.ZA_story_Template_Field_HardGaurd()))
         and bool(self.ZA_story_Template_Field_HardGaurd(mode=1))
-        and not self.image_check("POKEMON_ZA_BATTLE_ACTIVE_LEVEL"))
+        and not self.image_check("POKEMON_ZA_BATTLE_ACTIVE_LEVEL")))
     if not battle_without_field:
         setattr(self, count_name, 0)
         return False
@@ -163,7 +177,11 @@ def ZA_battle_missing_field_recovery(
                 wait=0.5, interval=0.1)
             help_press_count += 1
             continue
-        if bool(self.ZA_story_Template_Field_HardGaurd()):
+        # battle_hud: Lv.・SELECT が出た時も固まりは解けている。黒い会話（負け）は B で送らず、呼び出し元へ戻す。
+        if (bool(self.ZA_story_Template_Field_HardGaurd())
+                or (battle_hud
+                    and (battle_ui_visible()
+                         or self.image_check("POKEMON_ZA_TEXT_BLACK_COMMENT")))):
             print("[BATTLE_FIELD_RECOVERY] {} field restored; B={}".format(
                 counter_key, b_press_count))
             break
@@ -182,9 +200,19 @@ def ZA_battle_coCp_noloop(self,Xaction=0,Aaction=0,Yaction=0,Baction=0,lockon_en
         "POKEMON_ZA_4_SELECT",
     )
 
+    def battle_hud_visible():
+        # 補助機（レベリング）は従来の条件のまま
+        return (not bool(getattr(self, "LEVEL_SUPPORT_HELPER", False))
+                and bool(self.image_check("POKEMON_ZA_ESCAPE")
+                         or self.image_check("POKEMON_ZA_BATTLE_BALL_CHECK")))
+
     def advance_selection():
         for picture in select_pictures:
             if self.image_check(picture):
+                if (picture in ("POKEMON_ZA_2_SELECT", "POKEMON_ZA_3_SELECT")
+                        and battle_hud_visible()):
+                    # 12/1 F096: 逃げる・上のボールが見える間は戦闘中で、HUD の誤検知。選択肢として扱わない
+                    continue
                 # 再戦／交代などの選択肢では攻撃用Bを送らず、
                 # 攻撃中のZLを先に解除してから決定用Aだけを
                 # 入力する。選択肢は戦闘継続ではないため、
@@ -205,12 +233,17 @@ def ZA_battle_coCp_noloop(self,Xaction=0,Aaction=0,Yaction=0,Baction=0,lockon_en
             self.etc_sendCommand("Lbutton_up")
         elif battle_mode==1 and self.image_check("POKEMON_ZA_FIELD_W"):
             self.etc_sendCommand("Lbutton_up")
+    battle_hud = battle_hud_visible()
     recovery_enabled = not (
-        self.image_check("POKEMON_ZA_2_SELECT")
-        or self.image_check("POKEMON_ZA_3_SELECT")
+        (not battle_hud
+         and (self.image_check("POKEMON_ZA_2_SELECT")
+              or self.image_check("POKEMON_ZA_3_SELECT")))
         or self.image_check("POKEMON_ZA_TEXT_BLACK_COMMENT"))
     if self.ZA_battle_missing_field_recovery(
-            "cocp", enabled=recovery_enabled):
+            "cocp", enabled=recovery_enabled, battle_hud=battle_hud,
+            attack_ready=(battle_hud
+                          and (self.image_check("POKEMON_ZA_C+")
+                               or self.image_check("POKEMON_ZA_C+_LOW")))):
         return
 
     # keep_lockon: 呼出元がHPバーを確認したロック相手のまま攻撃する
@@ -284,14 +317,21 @@ def ZA_battle_Cp_loop(self,Xaction=0,Aaction=0,Yaction=0,Baction=0,lockon_endski
         print(f'noCp_count = {noCp_count} mode = {mode} battle_mode = {battle_mode}')
         self.checkIfAlive()
 
+        # 12/1 F096: 逃げる・上のボールが見える間は戦闘中。HUD を 2_SELECT・3_SELECT と誤検知しても
+        # 選択肢として扱わず、立て直しの数えを止めない（補助機は従来の条件のまま）。
+        battle_hud = (
+            not bool(getattr(self, "LEVEL_SUPPORT_HELPER", False))
+            and bool(self.image_check("POKEMON_ZA_ESCAPE")
+                     or self.image_check("POKEMON_ZA_BATTLE_BALL_CHECK")))
         recovery_enabled = not (
-            self.image_check("POKEMON_ZA_2_SELECT")
-            or self.image_check("POKEMON_ZA_3_SELECT")
+            (not battle_hud
+             and (self.image_check("POKEMON_ZA_2_SELECT")
+                  or self.image_check("POKEMON_ZA_3_SELECT")))
             or self.image_check("POKEMON_ZA_TEXT_BLACK_COMMENT"))
         cp_attack_ready = cplus_ready()
         if self.ZA_battle_missing_field_recovery(
                 "cp_loop", enabled=recovery_enabled,
-                attack_ready=cp_attack_ready):
+                battle_hud=battle_hud, attack_ready=cp_attack_ready):
             continue
         
         if nofiled==1 and (self.image_check("POKEMON_ZA_NO_BATTLE_FIELD_HARD_CHECK")): #FIELDから変更
@@ -441,14 +481,21 @@ def ZA_battle_Cp_loop_move(self,Xaction=0,Aaction=0,Yaction=0,Baction=0,lockon_e
         print(f'noCp_count = {noCp_count} mode = {mode} battle_mode = {battle_mode}')
         self.checkIfAlive()
 
+        # 12/1 F096: 逃げる・上のボールが見える間は戦闘中。HUD を 2_SELECT・3_SELECT と誤検知しても
+        # 選択肢として扱わず、立て直しの数えを止めない（補助機は従来の条件のまま）。
+        battle_hud = (
+            not bool(getattr(self, "LEVEL_SUPPORT_HELPER", False))
+            and bool(self.image_check("POKEMON_ZA_ESCAPE")
+                     or self.image_check("POKEMON_ZA_BATTLE_BALL_CHECK")))
         recovery_enabled = not (
-            self.image_check("POKEMON_ZA_2_SELECT")
-            or self.image_check("POKEMON_ZA_3_SELECT")
+            (not battle_hud
+             and (self.image_check("POKEMON_ZA_2_SELECT")
+                  or self.image_check("POKEMON_ZA_3_SELECT")))
             or self.image_check("POKEMON_ZA_TEXT_BLACK_COMMENT"))
         cp_attack_ready = cplus_ready()
         if self.ZA_battle_missing_field_recovery(
                 "cp_loop_move", enabled=recovery_enabled,
-                attack_ready=cp_attack_ready,
+                battle_hud=battle_hud, attack_ready=cp_attack_ready,
                 before_recovery=lambda: self.ZA_MOVE_LStick(
                     350,350,350,350,1,"END")):
             continue

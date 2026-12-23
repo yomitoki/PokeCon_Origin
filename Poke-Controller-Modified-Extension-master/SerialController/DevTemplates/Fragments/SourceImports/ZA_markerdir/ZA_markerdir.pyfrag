@@ -1,4 +1,4 @@
-def ZA_markerdir(self,type,search_mode=0,nofiled=False):
+def ZA_markerdir(self,type,search_mode=0,nofiled=False,stop_after_first_scan_move=False):
     if type == "EVENT":
         marker = "POKEMON_ZA_EVENT_MARKER"
     elif type == "PIN":
@@ -33,10 +33,10 @@ def ZA_markerdir(self,type,search_mode=0,nofiled=False):
     # 呼出元が「この1セットで一度でも見えたか」を判定できるようにし、
     # 単なる中央化失敗と完全未検知を区別する。
     setattr(self, marker_seen_name, False)
+    # 探す前の L（2026-11-15 ユーザー指定）。最後に探した Step（マーカーの種類を問わず共通）
+    l_state_name = "_za_markerdir_l_step"
 
-    def record_centered_event_approach():
-        if type != "EVENT" or search_mode not in (1, 2):
-            return
+    def current_story_step_key():
         story_state_attributes = {
             "MAIN_1_Z_LANK": "_1_story_current_state",
             "MAIN_2_Y_V_LANK": "_2_story_current_state",
@@ -53,9 +53,16 @@ def ZA_markerdir(self,type,search_mode=0,nofiled=False):
             getattr(self, state_attribute, None)
             if state_attribute else None)
         if current_step is None:
-            return
+            return None
+        return (main_state, current_step)
 
-        step_key = (main_state, current_step)
+    def record_centered_event_approach():
+        if type != "EVENT" or search_mode not in (1, 2):
+            return
+        step_key = current_story_step_key()
+        if step_key is None:
+            return
+        current_step = step_key[1]
         step_name = "_za_markerdir_event_approach_step"
         count_name = "_za_markerdir_event_approach_count"
         side_name = "_za_markerdir_event_approach_side_index"
@@ -188,13 +195,105 @@ def ZA_markerdir(self,type,search_mode=0,nofiled=False):
             except Exception:
                 pass
         return detail
-    
+
+    def trace(message):
+        za_trace = getattr(self, "_za_trace", None)
+        if callable(za_trace):
+            za_trace(message)
+
+    def marker_vertical_band(detail):
+        # 見本全体が上の帯・下の帯の中にあれば "upper" / "downer"、どちらでもなければ None
+        if not detail or not detail.get("matched"):
+            return None
+        x, y = detail["position"]
+        width, height = detail["template_size"]
+        for band, area in (
+                ("upper", getattr(
+                    self, "ZA_MARKERDIR_UPPER_BAND", (210, 0, 1280, 130))),
+                ("downer", getattr(
+                    self, "ZA_MARKERDIR_DOWNER_BAND", (0, 570, 1280, 720)))):
+            x1, y1, x2, y2 = [int(value) for value in area]
+            if x >= x1 and y >= y1 and x + width <= x2 and y + height <= y2:
+                return band
+        return None
+
+    def scaled_turn_duration(movement, detail, stick):
+        # 中央から遠い時は、離れた分だけ長く視点を回す（2026-11-21 ユーザー指定「中央からある程度離れている場合に
+        # 回転幅を広げる」）。実測: 右スティックを倒すと約 0.6px/ms で、今までの 0.03 秒は1回 約20px。400px 離れると
+        # 20回ほど繰り返し、Z_67 で5分近くかかった。行き過ぎないよう距離の7割だけ回し、近くなったら今までの刻みに戻す
+        angle, magnitude, duration = movement
+        if (stick != Stick.RIGHT or angle not in (0, 180) or magnitude != 1.0
+                or duration != 0.03 or not detail or not detail.get("matched")):
+            return duration
+        center_variants = self.IMAGE_DETECTION_TARGETS.get(center, [])
+        crop = center_variants[0].get("crop", []) if center_variants else []
+        if len(crop) != 4 or not int(crop[2]):
+            return duration
+        goal = (int(crop[0]) + int(crop[2])) / 2.0
+        offset = detail["position"][0] + detail["template_size"][0] / 2.0 - goal
+        if (offset < 0) != (angle == 180):      # 回す向きと逆側なら広げない
+            return duration
+        if abs(offset) < float(getattr(self, "ZA_MARKERDIR_TURN_FAR_PX", 120.0)):
+            return duration
+        seconds = (abs(offset) * float(getattr(self, "ZA_MARKERDIR_TURN_RATIO", 0.7))
+                   / float(getattr(self, "ZA_MARKERDIR_TURN_PX_PER_SEC", 600.0)))
+        return min(max(duration, seconds), float(getattr(self, "ZA_MARKERDIR_TURN_MAX_SECONDS", 0.5)))
+
+    def sweep_view_for_marker(variants):
+        # L で視点を戻した後に見えない時は、右へ少しずつ視点を回して1周ぶん探す（2026-11-15 ユーザー案1）。
+        # 1回に回す長さ・回数は通し確認で合わせる（Z_20 では測らない）。
+        step_seconds = float(getattr(
+            self, "ZA_MARKERDIR_SWEEP_STEP_SECONDS", 0.25))
+        steps = int(getattr(self, "ZA_MARKERDIR_SWEEP_STEPS", 12))
+        for sweep_index in range(1, steps + 1):
+            self.press(
+                Direction(Stick.RIGHT, 0, 1.0),
+                duration=step_seconds, wait=0.0)
+            self.wait(0.15)
+            detail = (
+                detect_marker_position(variants[0]) if variants else None)
+            self.last_image_detection = detail
+            if detail and detail.get("matched"):
+                print(
+                    "[MARKER_SEARCH] {} found after L: view sweep "
+                    "{}/{}".format(type, sweep_index, steps))
+                trace("markerdir {}: found after L, view sweep {}/{}".format(
+                    type, sweep_index, steps))
+                return True
+        print(
+            "[MARKER_SEARCH] {} not found after L: view sweep "
+            "{} steps".format(type, steps))
+        trace("markerdir {}: not found after L, view sweep {} steps".format(
+            type, steps))
+        return False
+
     field_visible = self.image_check(
         "POKEMON_ZA_NO_BATTLE_FIELD_HARD_CHECK")
+    press_l_first = False
     if field_visible or nofiled: #FIELDから変更
+        # 探す前に L で視点を水平・キャラの向きへ戻す（2026-11-15 ユーザー指定・マーカー共通）。
+        # ロックオンや投げで視点が上を向くと EVENT が上に見切れ、見本（13×21）が一致しないまま
+        # 左右へ振り続けた（メリープの柵の前）。フィールドが見えている時だけ押す。
+        # L は Step に入って最初の探索だけ（2026-11-15 ユーザー指定・案A。マーカーの種類も問わず1回）。
+        # 同じ Step の中では、合わせ終わった後も・視点移動10回でも向けなかった後も押さない。
+        # - 10回ごとに L が入り、合わせている途中の向きが戻って EVENT に向けなかった
+        # - Z_23: 左後ろへずらした後の探索で L が入り、視点が左後ろを向いて8秒の直進に入れなかった
+        # Step が変われば、その最初の探索で L から始める。
+        step_key = current_story_step_key()
+        press_l_first = (
+            bool(field_visible)
+            and getattr(self, l_state_name, ("none",)) != step_key)
+        setattr(self, l_state_name, step_key)
+        if press_l_first:
+            self.pressRep(
+                Button.L, repeat=1, duration=0.15,
+                wait=float(getattr(self, "ZA_MARKERDIR_L_WAIT", 0.5)),
+                interval=0.1)
+            print("[MARKER_SEARCH] {} L first".format(type))
+        swept_this_call = False
         # search_mode=2はOUT_HOTEL_Z_23専用。FIELD上のNPC白吹き出しを
-        # Switch_No3から取得した画像で検知し、現在の列から横へ外れて
-        # からEVENTの方向合わせを続行する。同じ検知中に横移動を
+        # Switch_No3から取得した画像で検知し、現在の列から横へ外れ
+        # その後EVENTの方向合わせを続行する。同じ検知中に横移動を
         # 重ねず、一度白Commentが消えた後の再検知で反対側を試す。
         if type == "EVENT" and search_mode == 2 and field_visible:
             escape_active_name = (
@@ -229,8 +328,12 @@ def ZA_markerdir(self,type,search_mode=0,nofiled=False):
             type == "EVENT" and search_mode in (1, 2))
         undetected_search_attempts = 30 if delayed_event_search else 1
         marker_seen_this_call = False
+        band_tries = {}
+        band_limit = int(getattr(
+            self, "ZA_MARKERDIR_BAND_VERTICAL_LIMIT", 3))
         for alignment_index in range(alignment_attempts):
             movement_stick = Stick.RIGHT
+            scan_move_this_iteration = False
             variants = self.IMAGE_DETECTION_TARGETS.get(center, [])
             detail = None
             if variants:
@@ -261,6 +364,30 @@ def ZA_markerdir(self,type,search_mode=0,nofiled=False):
                     setattr(self, downer_stage_name, 0)
                     setattr(self, downer_angle_name, None)
 
+            # EVENT が上・下の帯にある時は、左右より先に視点を上下へ動かして上下の間へ収める（2026-11-19 ユーザー指定）。
+            # 左右へ回す間に上下へ外れたり、上の目的の文字に重なったりして見分けられなくなる前に収める。
+            # 中央の列（中央上・中央下）は今までの処理。帯の中で上限まで動かしても出ない時は今までどおり左右。
+            band_vertical = None
+            if (type == "EVENT" and not downer_detected
+                    and not is_detected_in(wide_upper, detail)
+                    and not is_detected_in(center, detail)):
+                band = marker_vertical_band(detail)
+                if band is None:
+                    band_tries = {}
+                elif band_tries.get(band, 0) < band_limit:
+                    band_tries[band] = band_tries.get(band, 0) + 1
+                    band_vertical = (
+                        (90, 1.0, 0.0) if band == "upper"
+                        else (270, 1.0, 0.0))
+                    message = (
+                        "markerdir EVENT: {} band x={} -> view {} first "
+                        "({}/{})".format(
+                            band, detail["position"][0],
+                            "up" if band == "upper" else "down",
+                            band_tries[band], band_limit))
+                    print("[MARKER_SEARCH] " + message)
+                    trace(message)
+
             if is_detected_in(center, detail):
                 setattr(self, last_movement_name, None)
                 setattr(self, downer_repeat_name, 0)
@@ -268,6 +395,8 @@ def ZA_markerdir(self,type,search_mode=0,nofiled=False):
                 setattr(self, downer_angle_name, None)
                 record_centered_event_approach()
                 return True
+            elif band_vertical is not None:
+                movement = band_vertical
             elif downer_detected:
                 downer_repeat = int(getattr(
                     self, downer_repeat_name, 0)) + 1
@@ -340,6 +469,15 @@ def ZA_markerdir(self,type,search_mode=0,nofiled=False):
                 else:
                     movement = (0, 1.0, 0.03)
             else:
+                if (type == "EVENT" and press_l_first
+                        and not delayed_event_search
+                        and not marker_seen_this_call
+                        and not swept_this_call):
+                    # L の後に見えない時だけ、1回の呼び出しで1度、視点を回して探す。
+                    # 見つかれば次の回で今までどおり中央へ合わせる。見つからなければ今までの探し方へ
+                    swept_this_call = True
+                    if sweep_view_for_marker(variants):
+                        continue
                 if (type == "EVENT"
                         and (delayed_event_search
                              or not marker_seen_this_call)):
@@ -363,12 +501,23 @@ def ZA_markerdir(self,type,search_mode=0,nofiled=False):
                             "LEFT" if delayed_event_search else "RIGHT",
                             alignment_index + 1,
                             alignment_attempts))
+                    scan_move_this_iteration = True
                 else:
                     movement = getattr(self, last_movement_name, None)
                     if movement is None:
                         movement = (180, 1.0, 0.0)
             angle, magnitude, duration = movement
+            duration = scaled_turn_duration(movement, detail, movement_stick)
             self.press(Direction(movement_stick,angle,magnitude), duration=duration, wait=0.0)
+            # 見失った時に繰り返すのは元の小さい刻み（広げた長さを繰り返さない）
             setattr(self, last_movement_name, movement)
             self.wait(0.1)
+            if scan_move_this_iteration and stop_after_first_scan_move:
+                # 中央寄せの補正移動(検出はできているが未中央)ではなく、
+                # EVENTが完全に見つからず探索用のキャラクター移動を
+                # 1回行った時点で、呼出元に即座にFalseで返す。
+                print(
+                    "[MARKER_SEARCH] stop_after_first_scan_move: "
+                    "1 scan move done -> return False")
+                return False
     return False

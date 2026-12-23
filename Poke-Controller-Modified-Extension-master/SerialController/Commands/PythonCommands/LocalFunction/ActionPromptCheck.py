@@ -18,6 +18,9 @@ except ImportError:
     from ImageDetection import read_command_frame
 
 
+# ZA_story の Reload で古いこの部品が残っていないかを見る版（A_ScaleSearch・A_MissSave・補完調査）
+A_MODES_REVISION = 20261110
+
 ACTION_TARGETS = frozenset("POKEMON_ZA_" + name for name in (
     "IN_MARKER", "OUT_MARKER", "CHAT_MARKER", "HASHIGO_ICON",
     "INVESTIGATE_MARKER", "DOOR_A", "OTHER_A_MARKER", "RESEARCH_A")) | frozenset(("ZA_RESEARCH_A", "ZA_STORY_COMMON_ZA_RESEARCH_A"))
@@ -167,18 +170,85 @@ def _check_supplemental(command, pictures):
     return bool(matched)
 
 
-def check_action_prompt(command, pictures, count_attempt=False):
-    """One fresh frame; count_attempt means one failed logical wait/search.
-
-    Repeated samples inside a three-second wait pass count_attempt=False.
-    The caller completes one attempt once that wait has failed.
-    """
+def _normalize_pictures(pictures):
     requested_pictures = tuple(str(value) for value in pictures)
     pictures = tuple("ZA_RESEARCH_A" if value in ("POKEMON_ZA_RESEARCH_A", "ZA_STORY_COMMON_ZA_RESEARCH_A")
                      else value for value in requested_pictures)
     if not pictures or any(value not in ACTION_TARGETS and not value.startswith("ZA_ACTION_PROMPT_")
                            for value in pictures):
         raise ValueError("Unsupported action prompt: " + repr(pictures))
+    return requested_pictures, pictures
+
+
+def select_candidates(candidates, pictures):
+    """A＋文字の参照のうち、この確認（pictures）で使うもの。DOOR_A／OTHER_A はどの A でも可。"""
+    return [row for row in candidates if (
+        row["picture"] in pictures
+        or row["manual_target"] in pictures
+        or set(row.get("pictures", ())).intersection(pictures)
+        or (set(pictures).intersection(("POKEMON_ZA_OTHER_A_MARKER", "POKEMON_ZA_DOOR_A"))))]
+
+
+def _modes():
+    try:
+        from .ZA import ActionPromptModes as modes
+    except ImportError:
+        if __package__:
+            raise
+        from ZA import ActionPromptModes as modes
+    if getattr(modes, "REVISION", 0) < A_MODES_REVISION:
+        import importlib
+        modes = importlib.reload(modes)
+    return modes
+
+
+def _scale_search(command, frame, selected, ranking, root, alive):
+    """A_ScaleSearch: 倍率を変えて探す。一致した倍率は次の確認で先に試す。
+
+    1回の確認で試すのは、1倍での一致率が上位の候補（CANDIDATES_PER_CALL）と、一致した倍率＋
+    順番に回す次の倍率（SCALES_PER_CALL）だけ。3秒の待ちの間に全部の倍率を一回りする。
+    """
+    modes = _modes()
+    hint = getattr(command, "_action_prompt_scale_hint", None)
+    order = [row["id"] for row in ranking if row.get("score") is not None]
+    by_id = {str(row.get("id", "")): row for row in selected}
+    top = [by_id[value] for value in order if value in by_id][:getattr(modes, "CANDIDATES_PER_CALL", 3)]
+    scales = list(modes.SCALES)
+    cursor = int(getattr(command, "_action_prompt_scale_cursor", 0) or 0)
+    tried = [hint] if hint in scales else []
+    while len(tried) < getattr(modes, "SCALES_PER_CALL", 2) and len(tried) < len(scales):
+        scale = scales[cursor % len(scales)]
+        cursor += 1
+        if scale not in tried:
+            tried.append(scale)
+    command._action_prompt_scale_cursor = cursor % len(scales)
+    found = modes.scale_search(frame, top or selected, root, hint=hint, scales=tuple(tried), check_alive=alive)
+    if found is None:
+        return None
+    if hint != found["scale"]:
+        print("[A_SCALE] A表示を倍率x{:.2f}で検知（{} {:.3f}／{:.2f}）。画面が拡大縮小されている可能性".format(
+            found["scale"], found["id"], found["score"], found["threshold"]))
+    command._action_prompt_scale_hint = found["scale"]
+    return found
+
+
+def _audit(command, frame, pictures, matched, score):
+    audit = getattr(command, "_command_supplemental_audit", None)
+    if audit is None:
+        return
+    try:
+        audit.record_action_prompt(command, frame, pictures, bool(matched), score)
+    except Exception as error:  # 記録の失敗で A の判定を止めない
+        print("[補完調査] A表示の記録に失敗: {}".format(error))
+
+
+def check_action_prompt(command, pictures, count_attempt=False):
+    """One fresh frame; count_attempt means one failed logical wait/search.
+
+    Repeated samples inside a three-second wait pass count_attempt=False.
+    The caller completes one attempt once that wait has failed.
+    """
+    requested_pictures, pictures = _normalize_pictures(pictures)
     alive = getattr(command, "checkIfAlive", lambda: None)
     alive()
     if _supplemental(command):
@@ -187,15 +257,19 @@ def check_action_prompt(command, pictures, count_attempt=False):
     if frame is None:
         command.last_action_prompt_detection = {"matched": False, "status": "no_frame"}
         return False
+    if bool(getattr(command, "A_MissSave", False)):
+        # 外れた時に保存する画面（A_MissSave）。同じフレームを見立てに使う
+        command._last_action_prompt_frame = frame
     root = _root(command)
     candidates = _catalog(root)
-    selected = [row for row in candidates if (
-        row["picture"] in pictures
-        or row["manual_target"] in pictures
-        or set(row.get("pictures", ())).intersection(pictures)
-        or (set(pictures).intersection(("POKEMON_ZA_OTHER_A_MARKER", "POKEMON_ZA_DOOR_A"))))]
+    selected = select_candidates(candidates, pictures)
     ranking = rank_action_prompt_candidates(frame, selected, template_root=root, check_alive=alive)
     best = next((row for row in ranking if row.get("matched")), None)
+    scaled = None
+    if best is None and bool(getattr(command, "A_ScaleSearch", False)):
+        scaled = _scale_search(command, frame, selected, ranking, root, alive)
+    _audit(command, frame, requested_pictures, best or scaled,
+           (best or scaled or (ranking[0] if ranking else {})).get("score"))
     source = _source(command, requested_pictures)
     identity = json.dumps([source["source_path"], source.get("runtime_code_sha256"),
                            source["context"], source["step"], source["callsite_key"],
@@ -211,6 +285,10 @@ def check_action_prompt(command, pictures, count_attempt=False):
         command.last_image_detection = best or ranking[0]
     if best:
         attempts.pop(identity, None)
+        return True
+    if scaled:
+        attempts.pop(identity, None)
+        command.last_action_prompt_detection.update(matched=True, status="scale", scale=scaled)
         return True
     if not bool(getattr(command, "Debug_A_Check", False)) or not count_attempt:
         return False
@@ -244,3 +322,31 @@ def check_action_prompt(command, pictures, count_attempt=False):
     print("[DEBUG_A_CHECK] {}: A+文字3回不一致 -> A一致; 保存 {}".format(
         source["callsite_key"] or source["function"], result.get("event_dir", output_root)))
     return True
+
+
+def save_action_prompt_miss(command, pictures):
+    """A_MissSave: A表示を待って外れた時、最後に見た画面と見立てを保存する。
+
+    画面は最後の check_action_prompt と同じフレーム（無ければ新しく1枚読む）。
+    保存先は SerialController/A_Miss_Check/<実行>/（summary.md に見立てをまとめる）。
+    """
+    requested_pictures, pictures = _normalize_pictures(pictures)
+    alive = getattr(command, "checkIfAlive", lambda: None)
+    frame = getattr(command, "_last_action_prompt_frame", None)
+    command._last_action_prompt_frame = None
+    if frame is None:
+        frame = read_command_frame(command)
+    root = _root(command)
+    modes = _modes()
+    recorder = getattr(command, "_action_prompt_miss_recorder", None)
+    if recorder is None:
+        recorder = modes.MissRecorder(getattr(command, "_action_prompt_miss_root", None))
+        command._action_prompt_miss_recorder = recorder
+        print("[A_MISS_SAVE] A表示の外れを保存します: {}".format(recorder.run_dir))
+    pending = getattr(command, "_za_movement_a_pending", None)
+    callsite = (pending.get("key") if isinstance(pending, dict) and pending.get("key")
+                else "+".join(requested_pictures))
+    step = getattr(command, "_za_story_pre_step_gate_last_dispatch_state", None)
+    selected = select_candidates(_catalog(root), pictures)
+    # 画面の保存と見立ては別スレッド（終わると [A_MISS_SAVE] ... 見立て: をログに出す）
+    return recorder.record(frame, requested_pictures, selected, root, step, callsite, check_alive=alive)

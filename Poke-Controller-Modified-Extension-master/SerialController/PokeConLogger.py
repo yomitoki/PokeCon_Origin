@@ -62,4 +62,12 @@ def root_logger():
     # logger.error("hello")
     # logger.critical("hello")
 
+    # 2026-11-18: 副画面（CompanionPane）の Command のログ記録は
+    # log_<時刻>_pane2.log へ分け、主画面の log_<時刻>.log に混ぜない。
+    try:
+        from PaneLogRouting import install_log_files
+        install_log_files(logger)
+    except Exception as error:
+        logger.warning("Pane log split is unavailable: %s", error)
+
     return logger

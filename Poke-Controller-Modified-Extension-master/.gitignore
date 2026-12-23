@@ -187,3 +187,35 @@ venv.bak/
 # Locally archived legacy/GAS files kept out of the active Python tree.
 bk/
 DevStudio/Backups/
+
+# 実行時の記録（PokeCon・通し実行・調査モードが自動で作る）
+/Recordings/
+/log/
+/run[0-9]*/
+/run_frag*/
+SerialController/A_Miss_Check/
+SerialController/DetectionMargin/
+SerialController/ExecutionPaths/
+SerialController/Supplemental_Audit/
+SerialController/scan_all_*.jsonl
+
+# ZA異次元ひずみ調査の画面と実行状態
+# （results/ の *.jsonl は登録データの元、report.md は集計なので除外しない）
+tools/za_rift_survey/stop.flag
+tools/za_rift_survey/results/**/*.png
+tools/za_rift_survey/results/**/*.jpg
+tools/za_rift_survey/results/**/*.lock
+
+# 監査レポートの証跡（画面、画像を埋め込んだHTML、調査時点のソースの控え、差分）
+# 本文の *.md は除外しない
+reports/**/*.html
+reports/**/evidence/
+reports/**/*_evidence/
+reports/**/source/
+reports/**/*.patch
+reports/**/*.diff
+
+# 一時ファイルと、復元時に残る控え
+*.tmp
+*.stackdump
+*.pre_restore_*

@@ -1,6 +1,25 @@
 # PokeCon Codex引き継ぎ・実機確認メモ
 
-最終更新: 2026-10-27
+最終更新: 2026-11-07
+
+- 2026-11-07 PCゲームパッドのZR（トリガー軸）が操作記録の途中から入らなくなる（Claude Code）:
+  - ユーザー「アシスト（ZR）が録画の最後に入らなくなる」。08:20・12:33の操作記録とも、終わりの移動にZRが1度も記録されていない（A・B・方向は届く）。記録したZRと送ったパケット（controller_log）は一致しており、PokeConがZRを受け取っていなかった。
+  - 原因: `ProController`はトリガー軸の基準（静止の値）を、入力が使える状態に戻ったとき（awaiting_neutralの間は毎回）と割り当ての設定し直し（`set_control_mapping`→`_axis_rebaseline_pending`）でその時点の軸の値から覚え直す。トリガー軸はニュートラル確認の対象外なので、ZRを押したまま覚え直すと基準が+1.0になり、以後は押しても差0で入らない。
+  - 対処: `rest_baseline`で割り当てたトリガー軸の基準を押した側に置かない（+だけ割り当てた軸はmin(値,0)、-だけはmax(値,0)、両方は|値|<0.5のときだけ）。別軸のトリガー（静止-1）も1本の軸を左右で分ける形（静止0）も、押せば入り離せば切れる。テスト`tests/test_gamepad_trigger_baseline.py`。PokeConの再起動後に有効。実機未確認。
+  - 続き（同日14時）: 上の修正の後も「1回長押し→離す→再度長押しでZRが入らない」。別プロセスでHORIPAD FPS for Nintendo Switch（SDL 2.32、GUID末尾72=RAWINPUT）を読むと、ZRを押している間、軸5は「押した→離した」を1回の更新ごとに交互に出し（0.5秒で各29回）、読み直した値はほぼ常に-1（58回中0回が押した側）。XInputGetStateは同じパッドを読めている（状態番号が進む）がRTは押しても0のまま。RAWINPUTがHIDの値（押した）の後にXInputと照合した値（0）で上書きしていると判断。PokeConは1回の処理の最後の値を送るので、ZRがほぼ届かなかった（最初の押しはXInputと照合が付く前なので入る）。
+  - 対処: 割り当てたトリガー軸は、押した側の値が`TRIGGER_HOLD_SECONDS`（0.08秒）以内に来ていれば押したままにする（`latched_axis_token`／`expire_axis_latches`。期限が切れたら読み直した値で決める）。普通のパッドは押したまま止めても入ったまま、離せばすぐ切れる。短いタップは最長0.08秒伸びる。テスト追加。14:18に再起動して反映。実機未確認。SDL_JOYSTICK_RAWINPUT=0（XInputで読む）はRTが0のままなので使えない。
+- 2026-11-07 「開始位置・その他の操作」にCommandごとの開始設定を表示（Claude Code）:
+  - ユーザー「ここにデータ2の設定がある想定」。`CommandQuickRun`は、選んだCommandが`COMMAND_START_OPTIONS`（`{key, label, choices: ((値, 表示), ...), default}`の並び）を持てば、開始位置の下に選択欄を出す。値は文字列で、ほかの開始設定と同じく`command_start_overrides`（InputSet・お気に入り）の`command_options`に保存し、開始時に`command.command_start_options`へ入れて`apply_command_start_options(options)`があれば呼ぶ。宣言の無いCommandは何も出ない。
+  - SSR3 v2が「使うデータ（設定ファイルどおり／データ01／データ02）」「同じ地点のやり直し（無制限（既定）／5／10／20回まで）」を宣言。ユーザー「失敗時の再実行上限を設けるべきでない（ずらしながらのやり直しは回数で決められない）」で、v2の実機の実行は既定で上限なし。（この画面の「失敗時に再実行・上限回数」は`COMMAND_RUN_SETTINGS`のCommand用でv2では無効のまま。）副画面のStartはこの画面を通らないので、v2の`run_config.json`（`data_slot`・`retry_limit`）に従う。テスト`tests/test_command_start_options.py`。
+  - 続き（同日）: 開始画面の確認（SSR3 v2のはじめから）の途中で「開始をやめる」/×で画面を隠すと、確認の待ち（`_command_start_preview_pending`）が残り、以後のStartが何もしなかった。`cancel_dialog`は画面内の確認も取り消す。確認の待ち中のStart/Shortcutは`CommandStartPanelHost.reveal_pending`でその画面を前に出す。確認の文はCommandの`start_preview_message()`があればそれを使う（v2は選んだデータ番号「データ0Nを『はじめから』…上書き」。以前は固定の「データ1」）。
+- 2026-11-07 Commandsが「Loading...」のまま空になり、bridgeの再起動も効かなかった件（Claude Code）:
+  - 原因: Commands読み込みは`Commands/PythonCommands`配下の全.pyをimportする。SSR3 v2の`tools/live/start_pane.py`はmain guardが無く、再起動後のPokeConの起動引数（`--start-maximized --restart-state ...`）で`sys.argv[1:3]`が埋まりimportだけで処理が進み`sys.exit`。`SystemExit`は`except Exception`を抜けてCommandLoaderのworkerごと終わり、完了処理が呼ばれずStartボタンが「Loading...」のまま。`restart_pokecon_same_settings`の停止待ちは`_pokecon_studio_commands_busy()`（ボタンが「Start」以外）で待つため、120秒で中断した。
+  - 対処: `start_pane.py`・`where.py`をmain guardの中へ。`Utility.importAllModules`は`SystemExit`もそのファイルだけ除外。読み込みworkerは`BaseException`でも完了処理（Load failed）へ進める。再起動の停止待ちは、ボタンが「Loading...」「Load failed」のとき（実行中のCommandは無い）待たない。テストは`tests/test_operation_capture_concurrency.py`に追加。実機: 既に止まったPokeConはbridgeで再起動できないので×で閉じて起動し直す必要がある。
+- 2026-11-07 操作記録の結合中でも次の操作記録を開始可能にした（Claude Code）:
+  - ユーザー指定「小分けに別々の録画を作るので、結合中に次の録画を作れない制限を外す」。`start_operation_capture`の「前の録画を結合中です」の拒否を削除。
+  - 結合（`finalize_operation_session`：libx264の結合と操作情報の重ね描き）は、新しい記録の60fps録画・表示からCPUとGILを取らないよう、`finalize_operation_session_isolated`で別プロセス・IDLE_PRIORITY_CLASS（子ffmpegもidleを継承）で実行する。出力・コーデック・fps・session.jsonは従来と同じ。
+  - 結合は記録ごとに`_operation_finalize_jobs`で追い、`_operation_finalize_alive()`で判定（通常Recordingの開始拒否・終了待ち・件数表示は従来どおり結合中を見る）。再結合は同じ記録の結合中・記録中だけ拒否。新しい記録の記録中に古い結合が終わったら、状態表示と一覧の選択を上書きせずOutputへ出す。
+  - テスト: `tests/test_operation_capture_concurrency.py`（8件）。実機の確認（完全再起動後、結合中に次の記録を開始し、記録中の入力/表示fpsが約60のまま・両記録のMP4が正常）は未実施。
 
 - 2026-10-27 ABSOL_MOVE23のリセット後の出口方向:
   - ユーザー指定「リセットで向く方が変わるならmarkerdirでEVENTへ向き90度移動」に対応。直近Switch_No3_sub 60区間の保存画像・記録を読取確認。21:20:47のMOVE22→23では出口EVENTは左寄り、ResetDebugによるロード後の動画24/26秒と21:25:54の開始画像では正面。旧120度4秒移動でガイ／鉢植え側へ進み、21:23:30には本来OUT判定の場所でA 話しかける ガイとなっていた。カメラ角・人物の向き・ロード位置を個別に分離した角度測定ではない。直近リセットはResetDebug checkpoint経路で、通常のMOVE23 MOVEMENT_A_RECOVERY失敗を確認したものではない。
@@ -1594,3 +1613,164 @@ Commandsや登録画像検知を変更する際は、次の条件を同時に守
 - 補完一覧は実装34項目48画像／未対応1項目2画像（第3章リセット後の保存段階分岐）／保留5項目9画像へ更新。A復旧のQUASAR未確定、YUKARIの一時無効・連戦勝敗問題は引き続き残る。入口Aのない場所24件の画像判定は指示どおり維持。
 - 証跡 .codex_tmp/z23_bubble_edges_20261025/、reports/za_story_multilingual_20261024/evidence/z23_bubble_edges_20261025/。バックアップは同作業のbackup.json参照。録画・音声・Camera・FPSは変更なし。稼働PokeConへのStop/Reload/再起動・実機入力なし。本体側の補完処理のため反映はユーザーの都合のよい時点で本体再起動が必要。多言語実機の完走や実機回避成功は未確認。stage／commitなし。
 <!-- ZA_Z23_BUBBLE_EDGES_20261025_END -->
+
+<!-- BRIDGE_ENABLE_REQUEST_20261102_START -->
+## 2026-11-02 外部操作ブリッジを bat / CLI から ON にする（Claude Code）
+
+- 目的: 「Claude Code操作を許可（127.0.0.1ブリッジ）」を PokeCon 起動ごとに GUI で押さず、起動中の PokeCon に対して `PokeCon_ブリッジON.bat`（`pokecon_ctl.py on`）で ON にする。ComputerUse で PokeCon の画面を触らないための経路。
+- 実装: `pokecon_ctl.py on` が `%LOCALAPPDATA%\PokeConModifiedExtension\control_bridge\enable_request.json` を書く。`Window.py` は `_schedule_external_bridge_request_poll`（2 秒ごと、起動中ずっと）で `ExternalControlBridge.poll_enable_request` を呼び、受け取ったらチェックボックスと同じ `toggle_external_bridge(source="request_file")` で ON にしてチェックも入れる。120 秒より古い要求・壊れた要求は ON にせず削除。起動時は読まないので「起動時は常に OFF」は不変。`/status` と記述子に `enabled_by`（`gui` / `request_file`）を追加。
+- 変更ファイル: `SerialController/ExternalControlBridge.py`、`SerialController/Window.py`（import・`__init__`・`toggle_external_bridge`・新 2 メソッド・`exit` の after_cancel）、`pokecon_ctl.py`、`PokeCon_ブリッジON.bat`（新規・cp932）、`EXTERNAL_CONTROL_BRIDGE.md`、`tests/test_external_control_bridge.py`（31 件 OK）。
+- 実機: 変更前に起動していた PokeCon（PID 20712）は要求を読まず `request_consumed: false` で返ることを確認。ユーザーが PokeCon を再起動（PID 23336）した後、`PokeCon_ブリッジON.bat --idle-minutes 0` で約 2 秒で ON（`enabled_by: request_file`、自動 OFF なし、要求ファイル残らず、ON 中の再要求も消費のみ、`frame` 取得可）＝手順 11 相当は **実機確認済み**。手順 12（PokeCon 未起動で終了コード 2）は単体テストのみ。録画・Camera・FPS・Commands 実行経路は変更なし。稼働 PokeCon への Stop/Reload/再起動なし。stage／commit なし。
+<!-- BRIDGE_ENABLE_REQUEST_20261102_END -->
+
+<!-- BRIDGE_COMPANION_PANE_20261102_START -->
+## 2026-11-02 外部操作ブリッジに副画面（CompanionPane）を選ぶ `--pane` を追加（Claude Code）
+
+- 目的: 主画面（BLACK ACE）と副画面（Switch_No3・RED JOKER、「2画面」ボタンで開く `CompanionPane`）の 2 台の Switch を `pokecon_ctl.py` から別々に操作し、SSR3_Story_v2 の実機確認を主画面と並行して進める。ComputerUse は使わない。
+- 実装: `SerialController/ExternalControlBridge.py` に操作対象の抽象 `MainPaneTarget` / `CompanionPaneTarget`（Serial・KeyPress・Camera・Command・pane ごとの保持状態 `PaneHolds`）を入れ、`pane`（JSON ボディまたはクエリ。`main` 既定、`2` / `companion` で副画面）で `/status` `/press` `/hold` `/release` `/neutral` `/stick` `/sequence` `/frame` `/commands` `/command/select` `/command/start` `/command/stop` `/command/reload` `/output` を副画面の Serial・Camera・Commands・ログ欄に向けられるようにした。副画面の入力はブリッジ自前の `KeyPress(pane.sender, priority=True)` を専用ワーカースレッド `ExternalControlBridgeCompanion` で送る（主画面は従来どおり `SoftwareControllerSender` ワーカーの `BridgeInputJob`）。副画面なし・閉じる途中は `409 no_pane`、不正値は `400 bad_pane`。Command 実行中拒否（`pause_command` 明示で `request_pause` → 入力 → `resume`）、Serial 未接続拒否、HOME 上限、OFF 時の保持解放、無操作自動 OFF は pane ごとに同じ意味で適用。`/status` に `pane` `pane_label` `panes`（各 pane の available / serial_open / connected / camera / command / held）を追加。`/command/reload` は副画面で Command 実行中も `409 command_running`（`Window.reloadCommands` が拒否する条件に合わせた）。
+- CLI: `pokecon_ctl.py` に全体オプション `--pane`（環境変数 `POKECON_BRIDGE_PANE`）。`Client` が全要求に pane を付ける。`--pane` 指定時は最初に `/status` で pane が認識されたか確認し、pane を知らない古い PokeCon には `409 pane_unsupported` で何も送らない（主画面の Switch を誤って叩かない。稼働中の PID 23336 で確認済み）。`list` は生きているブリッジごとに `/status` を 1 回問い合わせて `panes` を表示（失敗時 `null`）。
+- 変更ファイル: `SerialController/ExternalControlBridge.py`、`pokecon_ctl.py`、`tests/test_external_control_bridge.py`（39 件 OK：既存 31 ＋ 副画面 8）、`EXTERNAL_CONTROL_BRIDGE.md`（`--pane` の節・HTTP API・エラー code・既知の制約・副画面の実機確認手順）。`Window.py` と `CompanionPane.py` は変更なし（ブリッジは `app.companion_pane` の既存属性 `sender` / `camera` / `command` / `connected` / `closing` / `busy` / `classes` / `command_name` / `start_command` / `stop_command` / `refresh_commands` / `log` だけを参照）。
+- 実機: **未確認**。副画面を開いた PokeCon を再起動 → `pokecon_ctl.py status` の `panes["2"]` → `--pane 2 status` → `--pane 2 press A` で Switch_No3 にだけ届き主画面に影響しないこと、を EXTERNAL_CONTROL_BRIDGE.md「副画面の実機確認手順」で確認する。録画・Camera・FPS・Commands 実行経路は変更なし。稼働 PokeCon への Stop/Reload/再起動なし。stage／commit なし。
+- 実機（2026-11-02 07:20、親セッション報告、PokeCon PID 18712、副画面 Switch_No3 RED JOKER COM6・主画面 COM9）: `status` の `panes["2"]`、`--pane 2 status`（1280x720 fresh）、`--pane 2 frame`（RED JOKER のタイトル）、`--pane 2 select`、`--pane 2 start`（requested・running、その後 v2 を主画面と同時にはじめから実行）を確認。`--pane 2 press` 単体、hold 中の OFF 解放、close 後の `no_pane` は未確認。
+<!-- BRIDGE_COMPANION_PANE_20261102_END -->
+
+<!-- BRIDGE_DIALOGS_20261102_START -->
+## 2026-11-02 外部操作ブリッジにポップアップの一覧・応答（`dialogs` / `dialog-answer`）と起動直後からの ON 対応を追加（Claude Code）
+
+- 目的: PokeCon の再起動時などに出るポップアップを、ComputerUse（画面クリック）なしにブリッジ経由で確認・応答できるようにする（ユーザー指示「ブリッジ経由でポップアップ不可で進められるように」）。あわせて、起動直後のポップアップで `__init__` が止まっている間でも `PokeCon_ブリッジON.bat` が通るようにする。
+- 実装: 新規 `SerialController/ExternalControlDialogs.py`。Tk の `Toplevel`（`simpledialog`・独自ダイアログ）は Tk スレッドで Label / Message の文面と Button を集め `invoke()` で押す。ネイティブ `#32770`（`tkinter.messagebox` / `filedialog`）は `EnumWindows` でこのプロセスの窓だけを集め、`WM_GETTEXT`（`SendMessageTimeout`）で題名・Static・Button を読み、`WM_COMMAND`（`BN_CLICKED`）を Post して押す（閉じなければ `BM_CLICK`）。マウス・キーボード・前面ウィンドウには触れない。他プロセスは `403 foreign_window`。`ExternalControlBridge.py` に `GET /dialogs`（`include_hidden`）と `POST /dialog/answer`（`button` 必須、`id` / `title` で選択、複数一致は `409 ambiguous_dialog`）を追加し、押した内容を Output#2（Analysis）とログに記録。ボタンは `ok` `yes` `no` `cancel` などロケールに依らない名前・表示名（`はい(&Y)` → `はい`）・コントロール ID のどれでも指定可。
+- ブリッジ専用 Tk ポンプ: `ExternalControlBridge.start_gui_pump(root)`（100 ms の `after` ループ）。`run_on_gui` はこのポンプがあればそれを使い、無ければ従来の `_gui_action_queue`。
+- `Window.py`（最小変更）: `__init__` 冒頭（`_gui_action_queue` 生成直後、ウィジェット生成の前）で `self.profile`・`external_bridge_enabled` / `external_bridge_idle_minutes` / `external_bridge_status` の Tk 変数・`self.external_bridge = ExternalControlBridge(self)`・`start_gui_pump(self.root)`・`_schedule_external_bridge_request_poll()` を行い、Manual Control タブ側は変数の再生成を外してウィジェットだけ、末尾は `_refresh_external_bridge_status()` のみ残した。起動時のポップアップ（`apply_video_source` の「Video input」、`_confirm_shared_device` の「…はほかのPokeConで使用中」（Tk）、`_apply_input_set_data` / `_apply_serial_input_set` の「InputSet」）はこれより後に出るので、ポップアップ中でも ON 要求とダイアログ API が動く。Tk は `wait_window` 中も `tk_messageBox`（`TCL_SERVICE_ALL`）中も `after` を回す（単体テスト `TclServiceModeTests` で再現）。既存の bridge メソッド（`toggle_external_bridge` / `_schedule_external_bridge_request_poll` / `_apply_external_bridge_request` / `exit`）は変更なし。
+- CLI: `pokecon_ctl.py dialogs [--include-hidden]`、`pokecon_ctl.py dialog-answer --button OK [--id ID] [--title T]`。`--pane` とは独立。
+- 変更ファイル: `SerialController/ExternalControlDialogs.py`（新規）、`SerialController/ExternalControlBridge.py`、`SerialController/Window.py`、`pokecon_ctl.py`、`tests/test_external_control_bridge.py`（49 件 OK：既存 31 ＋ 副画面 8 ＋ ポップアップ 10。非表示・画面外の `#32770` ダイアログと画面外の Tk `Toplevel` で検証）、`EXTERNAL_CONTROL_BRIDGE.md`（節「ポップアップを一覧・応答する」、PokeCon が出しうるポップアップの一覧、実機確認手順）。
+- 実機: **未確認**。副画面を開いた PokeCon を再起動 → ポップアップが出たまま `PokeCon_ブリッジON.bat` → `dialogs` に出る → `dialog-answer --button OK` で閉じ Output#2 に記録、を EXTERNAL_CONTROL_BRIDGE.md「ポップアップの実機確認手順」で確認する。ポップアップ一覧は `Window.py` の `tkmsg` 呼び出しを静的に集めたもので、再起動時にユーザーが見たポップアップの文面は未確認（候補はカメラ／Serial の「…はほかのPokeConで使用中」または「Video input」）。Switch への入力・Commands の Start・稼働 PokeCon への Stop/Reload/再起動なし。stage／commit なし。
+- 実機（2026-11-02 09:48、親セッション報告、PokeCon PID 18712）: 主画面の Commands 停止後のネイティブ「Commands録画の保存」（はい／いいえ）を `dialogs` が一覧し、`dialog-answer --button yes --title Commands録画の保存` で閉じた（wm_command、closed true、Output#2 に記録）。録画結合（Finalizing recording...）中の約 1 分は Tk スレッドが塞がり `commands` / `dialogs` の Tk 側が gui_timeout、Reload は受け付けても未実行（結合後に回復）。Tk ダイアログ・起動直後の ON・restart・pane-open・副画面 Start の確認フック・ON 中の idle 反映は、この PokeCon が古いため未確認。
+<!-- BRIDGE_DIALOGS_20261102_END -->
+
+<!-- BRIDGE_RESTART_PANE_OPEN_20261102_START -->
+## 2026-11-02 外部操作ブリッジに再起動 `restart` と副画面の開閉 `pane-open` / `pane-close` を追加（Claude Code）
+
+- 目的: ユーザー「再起動できませんか？」に応え、PokeCon の再起動と「2画面」の開閉・接続までブリッジ（`pokecon_ctl.py`）で一通り進められるようにする。再起動の snapshot は副画面を含まないので、再起動後に副画面を開き直す手段が必要。
+- 再起動: `POST /restart` が Window.py 既存の `restart_pokecon_same_settings`（同じ InputSet で Commands 停止→録画保護→通常終了→`os.execv` で起動し直す）を GUI キューに入れる。確認ポップアップ「このPokeConの再起動許可」と `exit()` の「確認」は**自動で押さず**、`dialogs` / `dialog-answer --button yes` で明示的に答える（CLI の `restart` は許可ポップアップの出現を待って `answer_with` を返すだけ）。`/status` に `restart`（`requested_at` / `result` / `finished_at`）。ブリッジ側の事前チェックは `restart_pending` / `exiting` / `no_input_set`（409）。
+- `Window.py`: ブリッジ OFF と ON 要求監視の停止を `exit()` の最初から、終了が確定した `_exit_now` の終了確認の後（機器を閉じる前）へ移した。これで終了確認・録画保存待ちのポップアップをブリッジで読んで答えられ、「いいえ」で取り消してもブリッジは ON のまま。`_apply_external_bridge_request` は ON 中の要求でも `idle_minutes` を動いているブリッジに適用する（`PokeCon_ブリッジON.bat` の `--idle-minutes 0` が ON 中でも効く）。ほかの bridge メソッドは無変更。
+- 副画面: `POST /pane/open`（`input_set` 省略可。保存済み名を検証→`CompanionPane.open_companion`→コンボボックス設定→`connect()`）、`GET /pane/state`、`POST /pane/close`（Command 実行中は `force` 必須、接続中・保存中は `pane_busy`）。接続失敗は副画面の状態ラベルに出るので `status_text` で読む。CLI は `pane-open --input-set NAME [--wait 20]`、`pane-state`、`pane-close [--force] [--wait 10]`。
+- 変更ファイル: `SerialController/ExternalControlBridge.py`、`SerialController/Window.py`（`exit` / `_exit_now` / `_apply_external_bridge_request`）、`pokecon_ctl.py`、`tests/test_external_control_bridge.py`（52 件 OK）、`EXTERNAL_CONTROL_BRIDGE.md`（節「再起動と副画面の開閉」、実機確認手順）。`tests.test_automation_features` は再実行して ZA_story 系の既存失敗（19 失敗・8 エラー、変更前と同じ集合）のみ。
+- 実機: **未確認**。今動いている PokeCon（PID 23336）は変更前のコードなので `/restart` `/pane/*` `/dialogs` は無く、最初の 1 回だけはユーザーが GUI で再起動する必要がある。その後は EXTERNAL_CONTROL_BRIDGE.md「再起動・副画面開閉の実機確認手順」で確認する。Switch への入力・Commands の Start・稼働 PokeCon への Stop/Reload/再起動なし。stage／commit なし。
+<!-- BRIDGE_RESTART_PANE_OPEN_20261102_END -->
+
+<!-- BRIDGE_COMPANION_START_CONFIRM_20261102_START -->
+## 2026-11-02 副画面 Start に開始確認フックを通す／ON 中の `--idle-minutes` 反映（Claude Code）
+
+- 副画面の Start（`CompanionPane.start_command`）は Command の `prompt_start_preview`（主画面の `_confirm_command_start_preview` が呼ぶ opt-in の開始確認。SSR3 v2 の「確認して実行」）を呼んでいなかったため、確認なしで Command に入っていた（親セッションの実機報告）。`bind_companion_command` の後・`command.start` の前に `confirm(self.root)` を呼び、True 以外・例外・確認中の状態変化では開始しない。再入は `_start_confirm_pending` で防ぐ。ブリッジの `/command/start`（pane=2）は主画面と同じく GUI キューに入れて `requested: true` を即時に返す（確認ダイアログは `/dialogs` + `/dialog/answer` で答える）。
+- `Window._apply_external_bridge_request`: すでに ON のときも要求の `idle_minutes` を `bridge.idle_seconds` と Spinbox に反映（`PokeCon_ブリッジON.bat` の `--idle-minutes 0` が ON 中にも効く。親セッション報告の不具合）。メソッドのソースを exec する振る舞いテスト `test_enable_request_while_on_applies_its_idle_minutes` を追加。
+- 文書: `PokeCon_ブリッジON.bat` は既定で自動 OFF なし（bat 自体は親セッションが編集）、`--pane 2` の実機確認済み範囲、副画面 Start の確認フック。
+- 変更ファイル: `SerialController/CompanionPane.py`、`SerialController/ExternalControlBridge.py`、`SerialController/Window.py`、`tests/test_external_control_bridge.py`（54 件 OK）、`EXTERNAL_CONTROL_BRIDGE.md`。実機未確認（次の再起動で反映）。Switch への入力・Start なし。stage／commit なし。
+<!-- BRIDGE_COMPANION_START_CONFIRM_20261102_END -->
+
+<!-- BRIDGE_WAIT_ONLY_FIX_20261102_START -->
+## 2026-11-02 外部操作ブリッジ: 待つだけの要求（`seq wait`）が Command の入力を固める不具合を修正（Claude Code）
+
+- 実機（10:31:29、主画面 COM9、親セッション報告）: SSR3_Story_v2 実行中に `pokecon_ctl.py seq wait:8000` を送ったところ、`1_STORY_005_0069`（右下＋B、0.63 秒）の最中で右下＋B が 8 秒押されたままになり、v2 の行も 8 秒止まってコースを外れた。
+- 原因: `BridgeInputJob.run` は `wait` だけの要求でも `keys.begin_manual_override()` を取っていた。Sender の手動優先中は Command の非優先書き込みが待たされるため、Command は離すパケットを送れず、押していた入力が待ち時間だけ固まった（`command_running` の拒否は `wait` 以外のステップがあるときだけ）。
+- 修正: `wait` しか無い要求は、ブリッジ ON の確認だけして待つ（手動優先・配線・Command の一時停止・Serial の確認を一切しない。ブリッジの保持はそのまま）。`press` / `hold` / `release` / `neutral` を含む要求は従来どおり Command 実行中は `command_running`（`pause_command` 明示で一時停止）。
+- テスト: `tests/test_external_control_bridge.py` に Command 実行中の wait だけの `/sequence` が `keys` に一切触れず一時停止もしないこと（保持中・Serial 未接続・副画面も）と、ジョブ単体の wait 動作（OFF で拒否、途中 OFF で cancelled）を追加。56 件 OK。
+- 変更ファイル: `SerialController/ExternalControlBridge.py`、`tests/test_external_control_bridge.py`、`EXTERNAL_CONTROL_BRIDGE.md`。稼働中の PokeCon（PID 18712）には次の再起動まで反映されない。Switch への入力なし。stage／commit なし。
+<!-- BRIDGE_WAIT_ONLY_FIX_20261102_END -->
+
+<!-- BRIDGE_START_PREVIEW_20261102_START -->
+## 2026-11-02 外部操作ブリッジ: Commands タブ埋め込みの「開始画面の確認」を状態取得・キャンセル・確認（Claude Code）
+
+- 実機（主画面 PID 18712、親セッション報告）: 「Finalizing recording...」中に送った Start が確定後に実行され、`run_config.json` に `start_step` が無かったため v2 の `prompt_start_preview` が「開始画面の確認」を Commands タブに埋め込んで表示。Toplevel でないため `dialogs` に出ず、`Window.startPlay` は `_command_start_preview_pending` で即 return し続け、`pokecon_ctl.py start` が `requested: true` を返すのに何も起きなかった。ユーザー指示「キャンセルが必要であれば Claude から操作可能なものを用意しておいてください」。
+- 実装: `CommandQuickRun.show_start_preview` が表示中の LabelFrame を `self.start_preview_box` に持つ（終了時 None。2 行の追加）。`ExternalControlDialogs.py` に埋め込みパネルの記述 `describe_embedded_panel` / `list_embedded_panels`（`start_preview_box`、無ければ LabelFrame の題名「開始画面の確認」で探す）と `preview_button`（キャンセル／確認して実行・画像なしで実行）を追加し、`list_tk_dialogs` が `kind: embedded` で一覧に含める（`answer_tk_dialog` は埋め込みも `invoke()` できる）。ブリッジに `GET /start-preview`（`pending` / `run_dialog_pending` / `previews[]` に `cancel` / `confirm` の `enabled`）と `POST /start-preview {"action": "confirm"|"cancel"}`（無効なら `409 button_disabled`、保留なしは `404 no_start_preview`、複数は `409 ambiguous_dialog`）を追加。`/status` に `start_preview: {pending, run_dialog_pending}`。`/command/start`（主画面）は保留中 `409 start_preview_pending`、Step 実行設定ダイアログ中 `409 run_dialog_pending`。CLI `pokecon_ctl.py start-preview [--confirm | --cancel] [--id ...]`。
+- 確認したこと: Step 実行設定の `_command_run_dialog`（`CommandRunDialog`）と v2 の `StartPreviewDialog` は Toplevel なので `dialogs` / `dialog-answer` で扱える（`StartPreviewDialog` は ttk.Button「キャンセル」「確認して実行」(読み込み中 disabled)）。副画面の Start は埋め込みを使わずダイアログ版になる。
+- テスト: `tests/test_external_control_bridge.py` 59 件 OK（保留中の `start` 拒否と `/status` のフラグ、Tk ポンプ経由で埋め込みパネルの一覧・無効ボタンの 409・有効化後の confirm・cancel・題名による探索・CLI、ダイアログ版の `dialog-answer`）。`tests.test_automation_features` は 2 台の実機実行中のため未実行。
+- 変更ファイル: `SerialController/CommandQuickRun.py`、`SerialController/ExternalControlDialogs.py`、`SerialController/ExternalControlBridge.py`、`pokecon_ctl.py`、`tests/test_external_control_bridge.py`、`EXTERNAL_CONTROL_BRIDGE.md`。稼働中の PokeCon には次の再起動まで反映されない。Switch への入力・Start/Stop/Reload なし。stage／commit なし。
+<!-- BRIDGE_START_PREVIEW_20261102_END -->
+
+<!-- BRIDGE_RUN_DIALOG_20261102_START -->
+## 2026-11-02 外部操作ブリッジ: Start / Reload を止める Step 実行設定ダイアログ（`_command_run_dialog`）を `run-dialog` で操作（Claude Code）
+
+- 実機（主画面 PID 18712、親セッション報告、12:15 ごろから）: `_command_run_dialog` が残り、`Window.reloadCommands` / `startPlay` が `activate()` して黙って戻るため、ブリッジの `reload` が `requested: true` を返しても一度も効いていなかった（`dialogs` にも出ない＝Toplevel が withdrawn）。
+- 実装: `GET /run-dialog`（`pending` / `start_preview_pending` / `commands_loaded` / `dialogs[]`＝`step_settings`（`_command_run_dialog.dialog`、withdrawn でも一覧）・`quick_run_dialog`（`CommandStartPanelHost.window`）・`quick_run_confirmation`（`CommandQuickRun.confirmation`）、各 `cancel` / `confirm` ボタン）、`POST /run-dialog {"action": "cancel"|"confirm"|"activate"}`（キャンセル／開始をやめる、無ければ `WM_DELETE_WINDOW`；この設定で開始／この内容で開始／Commands既定で開始／内容を確認して実行；`activate()`）。`/command/reload` は `_command_run_dialog` 残存で `409 run_dialog_pending`、`_commands_loaded` False で `409 commands_loading`（`/command/start` の `run_dialog_pending` は前の変更）。CLI `pokecon_ctl.py run-dialog [--cancel | --confirm | --activate] [--id ...] [--include-hidden]`。`ExternalControlDialogs.py` に `caption_button` / `run_dialog_button` / `invoke_close_protocol`。
+- テスト: `tests/test_external_control_bridge.py` 61 件 OK（保留中の reload / start 拒否・読み込み中の reload 拒否、Tk ポンプ経由で withdrawn の Step 実行設定ダイアログの一覧・activate・confirm・cancel、開始位置ダイアログと埋め込み確認の一覧・`--include-hidden`・CLI）。全体テストは 2 台の実機実行中のため未実行。
+- 変更ファイル: `SerialController/ExternalControlDialogs.py`、`SerialController/ExternalControlBridge.py`、`pokecon_ctl.py`、`tests/test_external_control_bridge.py`、`EXTERNAL_CONTROL_BRIDGE.md`。稼働中の PokeCon には次の再起動まで反映されない。Switch への入力・Start/Stop/Reload なし。stage／commit なし。
+- 追記: `/command/reload` は開始画面の確認が保留（`_command_start_preview_pending`）のときも `409 start_preview_pending` を返す（親セッション依頼。確認中の Command を Reload で差し替えないため）。テスト 62 件 OK。
+<!-- BRIDGE_RUN_DIALOG_20261102_END -->
+
+<!-- BRIDGE_SECOND_PROCESS_RETENTION_20261102_START -->
+## 2026-11-02 2 台目の PokeCon（別プロファイル）と録画の時間保持（Claude Code）
+
+- 背景（親セッション報告）: 主画面（Switch_No2・COM9）と副画面（Switch_No3・COM6）を同じプロセスで動かすと、片方の Step 切り替えで GIL が埋まり、もう片方が「移動画像の処理が遅延」「映像が古い」で安全停止（同日 4 回以上、直近 13:44:39）。ユーザー指示で (1) Switch_No3 を 2 つ目の PokeCon プロセスで動かす手段、(2) 実機録画を直近数時間分だけ残す自動削除。
+- (1) `pokecon_profile.py`（新規・標準ライブラリのみ）: `copy-input-set Switch_No3 --from default --to switch_no3 --startup --copy-settings` で `profiles/switch_no3/input_sets.json` に InputSet・組み合わせセット `PokeCon_Switch_No3`・録画プリセットをコピーし、`startup` を `prompt: false / default: PokeCon_Switch_No3` にする（InputSet はプロファイルごとで共有されていない）。`PokeCon_2台目起動.bat [profile]`（新規・cp932）: `SerialController` で `Window.py --profile <profile>` を起動（ランチャー ps1 はプロファイルを渡せない）。ブリッジ `GET/POST /input-set`（`from_profile` で別プロファイルから取り込んで適用。GUI の `load_input_set` を GUI キューで実行）、CLI `input-set [NAME] [--from-profile P] [--wait]`。衝突点は EXTERNAL_CONTROL_BRIDGE.md の表（プロファイル配下は別、`active_input_sets.json` は共有の登録簿、録画先は InputSet ごと、`run_config.json` / `start_confirmation.json` は共有、`enable_request.json` は宛先付きで送る）。
+- (2) `SerialController/RecordingRetention.py`（新規）: `YYYYmmdd_HHMMSS_ffffff` で始まる録画セッション（`_Commands_merged` 含む）のうち保持時間より古いものを削除。残すもの＝録画中・確定中（`recorder.active` / `is_finalizing` / `mp4_finalize_job.json`）、結合途中 `.building-`、結合待ち・削除待ち・YouTube roll 待ちのチャンク、実行中 Commands セッションのチャンク、YouTube アップロード待ち・中。`Window.py`: `record_retention_hours`（Recording タブ Spinbox「古い録画を自動削除: 直近 N 時間」、`settings.ini` `[Recording] retention_hours`、既定 3、0 で無効）、`_recording_retention_snapshot` / `_set_recording_retention_hours` / `_prune_old_recordings`（ワーカースレッド、Output#2 に「[録画の時間保持]…」）、起動 15 秒後と `stopPlayPost` 2 秒後に実行。ブリッジ `GET /recordings`（候補・残す理由、削除なし）、`POST /recordings/retention {"hours"}`、`POST /recordings/prune {"dry_run"}`。CLI `recordings [--keep-hours N] [--prune] [--dry-run]`。
+- テスト: `tests.test_external_control_bridge` 65 件 OK、`tests.test_recording_retention` 6 件 OK、`tests.test_pokecon_profile` 3 件 OK。全体テストは 2 台の実機実行中のため未実行。
+- 変更ファイル: `pokecon_profile.py`・`PokeCon_2台目起動.bat`・`SerialController/RecordingRetention.py`・`tests/test_recording_retention.py`・`tests/test_pokecon_profile.py`（新規）、`SerialController/Window.py`、`SerialController/Settings.py`、`SerialController/ExternalControlBridge.py`、`pokecon_ctl.py`、`tests/test_external_control_bridge.py`、`EXTERNAL_CONTROL_BRIDGE.md`。録画の実機確認（CODEX_HANDOFF の必須手順：再起動・FPS・録画中の動作）は未実施。Switch への入力・Start/Stop/Reload・再起動なし。stage／commit なし。
+- 追記（15:05、親セッション経由のユーザー決定）: PokeCon を 2 つ起動する運用はしない（PC のスペック不足）。1 回試したところ、主側の副画面が同じカメラを掴んでいて 2 台目が「CameraはほかのPokeConで使用中」になり、すぐ閉じた。`pokecon_profile.py`・`PokeCon_2台目起動.bat`・ブリッジ `input-set` は参考として残す（使わない・実機未確認）。2 画面の干渉は v2 側で吸収（押し続け中に映像が止まったら入力を離して待ち直す）。録画の時間保持（既定 3 時間）は再起動後の PokeCon（PID 23456）で有効・実機未確認。
+<!-- BRIDGE_SECOND_PROCESS_RETENTION_20261102_END -->
+
+<!-- BRIDGE_PANE_RELOAD_20261103_START -->
+## 2026-11-03 画面ごとの Commands 再読込（Claude Code、実機未確認）
+
+- 目的: 主画面で Command を実行したまま、副画面の Commands（SSR3_Story_v2 の `studio/*.py` など）だけを読み直す。逆に副画面の実行中も主画面の Reload ができる。
+- 方式: 新規 `SerialController/PaneCommandLoader.py`。副画面は選んだ Command を別名パッケージ `_pokecon_pane_2_g<世代>`（`Commands` の写し）の下にソースから import し直した私的コピーで動かす。相対 import は私的パッケージ内で解決、共通の土台（`Commands.PythonCommandBase` など）は別名で共有。従来の `CommandLoader.reload`（`importlib.reload` のその場実行）が実行中のもう片方のコードを差し替えるのを避けるため。
+- `CompanionPane.py`: ボタン「この画面のCommandsを再読込」（`reload_commands`、新しい世代＋選択中の Command を `CompanionCommandLoad` スレッドで読み込み）。Start は未読み込みなら別スレッドで読み込んでから自動開始（読み込み中の Stop で取り消し）。`main_reload_blocker`（絶対 import の共有モジュールがあるときだけ主画面 Reload を拒否）。閉じると `loader.discard()`。
+- `Window.reloadCommands`: 副画面の実行中でも、私的コピーで共有モジュールなしなら通す。最後に副画面の一覧を更新。Reload のツールチップを「主画面の…」に。
+- ブリッジ: `/command/reload` の `pane=2` は副画面だけ（`generation` / `loading`、実行中 `409 command_running`、確認中 `409 not_idle`、読み込み中 `409 commands_loading`）。`/commands?pane=2` に `reload`。`--pane 2 start` は読み込み中 `409 commands_loading`。CLI `--pane 2 reload` は古い PokeCon に `409 pane_reload_unsupported`（主画面を押さない）。
+- テスト: `tests.test_pane_command_loader` 13 件、`tests.test_external_control_bridge`（2 件追加・1 件更新）、`tests.test_capture_workspace_features` を含め OK。実物の SSR3_Story_v2 を別プロセスで私的コピーとして読み込めること（約 0.2 秒、共有モジュールなし）を確認。全体テストは 2 台の実機実行中のため未実行。
+- 実機確認手順は EXTERNAL_CONTROL_BRIDGE.md「画面ごとの再読込の実機確認手順」。PokeCon の再起動まで反映されない。Switch への入力・Start/Stop/Reload・再起動なし。stage／commit なし。
+<!-- BRIDGE_PANE_RELOAD_20261103_END -->
+
+<!-- BRIDGE_RESTART_COMPANION_FIX_20261103_START -->
+## 2026-11-03 副画面を開いたままの restart が起動し直さない不具合の修正（Claude Code、実機確認済み）
+
+- 実機（08:55、PID 23456、副画面を開いたまま）: ブリッジ `restart` →「再起動許可」「確認」に yes → 終了したが起動し直さなかった（引き継ぎファイルも残らず）。`StartPokeConPython.bat` で起動し直し（PID 25636）。
+- 原因: `Window.exit()` は副画面を開いているとき `pane.close()` → `wait_companion` で自分を呼び直すため、`_preview_shutdown_mode` を立てずに戻る。`_command_debug_restart_exit_watch` はそれを取り消しとみなし `_restart_requested_snapshot` / `_command_debug_restart_request` を消していた。クリップ解析の停止待ち（`event_clip_window`）も同じ。`os.execv` 自体は bat→PowerShell→venv の連鎖で生き残ることを一時スクリプトで確認。
+- 修正: `_command_debug_restart_exit_watch` は `_companion_exit_pending` とクリップ解析の停止待ちの間は見張りを続ける。テスト `test_exit_waiting_for_the_companion_pane_or_clip_analysis_keeps_the_restart` 追加、`tests.test_pokecon_restart_integration` / `test_pokecon_restart` / `test_pane_command_loader` / `test_external_control_bridge` 123 件 OK。
+- 実機確認済み（09:29〜09:30）: 修正前の PID 25636 で副画面を閉じて restart → 起動し直し（PID 14144）、修正入りの PID 14144 で副画面を開いたまま restart → 起動し直し（PID 16020）。副画面は pane-open で開き直し。stage／commit なし。
+<!-- BRIDGE_RESTART_COMPANION_FIX_20261103_END -->
+
+<!-- BRIDGE_RESTART_FIRST_START_20261103_START -->
+## 2026-11-03 再起動後の最初の Start がブリッジで黙って空振りする件（Claude Code、実機未確認）
+
+- 症状（PID 16020、09:30 の restart で起動）: 主画面の `select` は効くが `start` が `requested: true` のまま v2 が始まらない。`status` の command.name は前の Command のまま。start-preview / dialogs は 0 件。
+- 原因: 再起動で起動した PokeCon は `_restart_needs_start_confirmation` が立ち、`startPlay` → `_confirm_start_after_app_restart` が Commands タブの埋め込み確認（`CommandQuickRun.confirm`「再起動後の現在選択中Commandsを実行します…」／「内容を確認して実行」）を出して `assignCommand` より前に戻る。ブリッジは空振りを `requested: true` と返し、`run-dialog` も別タブで未表示（winfo_ismapped が偽）の埋め込み確認を一覧に出さなかった。select の不具合ではない（cur_command は Start 時にしか作られない）。
+- 修正: `/command/start`（主画面）は `409 restart_confirmation`、`confirm_restart: true`（CLI `start --confirm-restart`）で確認を済ませて Start。`status.start_preview.restart_confirmation`。`run-dialog` は配置済み（winfo_manager）の埋め込み確認も一覧。テスト 1 件追加・2 件更新、関連 103 件 OK。
+- 再起動なしの回避（修正前の PID 16020）: `run-dialog --include-hidden` → `run-dialog --confirm --include-hidden`（＝その場で Start）。
+<!-- BRIDGE_RESTART_FIRST_START_20261103_END -->
+
+## 2026-11-18 PC操作の送り先（主画面／副画面）・副画面の操作記録・副画面ログの分離（Claude Code、実機未確認）
+
+- ユーザー要望: PCゲームパッド（とキーボード）で主画面・副画面のどちらを操作するか切り替えたい／操作記録の録画状態を切り替えたい（すぐ確認でき、別ウィンドウにも分けられる）／主画面・副画面のログが混ざるので分けたい。PokeCon 本体は起動中のため再起動していない（反映には再起動が必要）。
+- 送り先: `ManualInputTarget.py`。`run_ProController` は Sender の代わりに `ManualInputRouter` を `controller_loop` へ渡す。切替時は前の画面へ（このルーターが何か押していたときだけ）ニュートラルを1回送り、`ProController.request_neutral_gate()` でニュートラル確認をやり直す。副画面の Commands 実行中は副画面へ送らない。キーボードは `_sync_keyboard_listener_for_focus` が送り先の KeyPress（副画面は `pane.manual_key_press`）で listener を作り直す。主画面 Command 開始時のゲームパッド停止は、送り先が副画面なら行わない（主画面へ戻したときに停止）。副画面を閉じると送り先は主画面へ戻る。複数 PokeCon 間の入力所有者の規則（手動操作のアクティブPokeCon要件）は変えていない。
+- 操作記録: 主画面・副画面それぞれ、または両方同時に撮れる。入力ログに入るのは送り先の画面だけ（`_record_operation_input` が `router.last_delivery` で振り分け、落としたパケットは記録しない）。記録を開始・再開するとその画面が送り先になる。副画面の記録は `OperationCaptureSession` を `<操作記録の保存先>/secondary` に作り、専用 `operation_recorder`（30fps）で区間録画、完了で `finalize_operation_session_isolated`（ジョブは `_operation_finalize_jobs` に登録＝終了時に待つ）。副画面の記録中は副画面の Commands Start と通常の副画面録画を断る。副画面を閉じるときは記録を完了・結合する。
+- UI: Manual Control タブに「PC操作の送り先・操作記録」欄（`PcOperationPanel`。送り先ボタン、画面ごとの状態バッジ・記録開始/一時停止/再開・完了・結合、「別ウィンドウで表示」）。副画面にも送り先表示と切替ボタン、操作記録の状態・ボタンを追加。副画面の表示サイズは従来の 180px にこの2行分だけ足して計算。
+- ログ: `PaneLogRouting.py`。副画面の Command スレッド（`do_safe` を包む）と副画面の Stop の `print` は副画面のログ欄へ（`StdoutRedirector.write` の先頭）。`PokeConLogger.root_logger` が `log_<時刻>.log`（主画面）と `log_<時刻>_pane2.log`（副画面、初回記録時に作成）に分ける。副画面のログ欄は 3000 行保持、「ログ消去」「ログ別窓」「ログファイル」。Command が自分で作った子スレッドの出力は主画面側のまま。
+- ブリッジ: `status` に `manual_input_target`（`main` / `companion`）。
+- テスト: `tests/test_manual_input_target.py` 28 件。関連（companion_start_dialog / external_control_bridge / operation_capture_concurrency / pane_command_loader / gamepad_trigger_baseline / preview_sizing / operation_source_binding）と合わせて 162 件 OK。Tk 上で欄・副画面の組み立て・切替・閉じる動作を確認（PokeCon 本体では未確認）。
+- 実機で確認すること（再起動後）: 送り先を副画面にしてゲームパッドで副画面の Switch だけが動く／主画面へ戻すと押しっぱなしが残らない／副画面の Commands 実行中は副画面へ送られない／主画面 60fps 表示が落ちない／副画面の操作記録の開始→一時停止→再開→完了で `recording_clean.mp4`・`recording_with_inputs.mp4` ができる／副画面 Command の print が主画面 Output に出ず `log_*_pane2.log` に入る。
+<!-- MANUAL_INPUT_TARGET_20261118_END -->
+
+## 2026-11-22 副画面の「再接続」（Claude Code、実機未確認）
+
+- ユーザー「再起動しないでよいですが副画面の接続はあるが更新で再接続などがない？」→「追加する」。起動中の PokeCon は再起動していない（反映には次回の起動が必要）。
+- `CompanionPane.reconnect`: 接続行に［再接続］。今の InputSet で映像と Serial を開き直す。副画面の Commands 実行・確認・読み込み中、録画中、操作記録中、ブリッジの押しっぱなし中（`ExternalControlBridge.companion_holds_input`）は断る。
+- 順序: 別スレッドでカメラ一覧を読み直す（`list_capture_devices`。USB 挿し直しで DirectShow の番号がずれるため。主画面の `camera_dic` と選択は変えない）→ Tk スレッドで InputSet と機器を照合 → ここまで失敗しても今の接続には触らない → PC操作を解放して `connected=False` → ニュートラル送信（最大1秒待ち）→ Serial を閉じる → カメラ → Serial を開く。開けなければ未接続に戻し、［接続］と InputSet 選択を有効にする。
+- InputSet の選択欄は開くたびに一覧を読み直す（`postcommand`）。
+- テスト: `tests/test_companion_reconnect.py`。実機で確認すること（再起動後）: 副画面の USB（映像・Serial）を挿し直して［再接続］で戻る／挿し直す前に押しても今の接続が変わらない／再接続中も主画面 60fps 表示が落ちない／再接続後に PC操作・Commands が副画面の Switch に届き、押しっぱなしが残らない。
+
+## 2026-11-23 検知の余裕の記録とテンプレート画像の監査（Claude Code、実機未確認）
+
+- `SerialController/DetectionMarginLog.py` を追加。`LocalFunction/ImageDetection.py` の `detect_image` と
+  `Commands/PythonCommandBase.py` の `isContainTemplate` / `isContainTemplate_max` から、最終的な一致度・閾値・
+  判定を渡すだけで、判定は変えない。一致が続いた区間の最高値と閾値の差（ぎりぎり一致）、一致へ変わらずに
+  終わった不一致区間の最高値と閾値の差（惜しい不一致）を画像ごとに集計し、30 秒ごとに別スレッドで
+  `SerialController/DetectionMargin/margin_<開始日>_<pid>.json` へ保存する。30 日より古い同名ファイルは起動時に消す。
+  `POKECON_DETECTION_MARGIN=0` で停止。unittest / pytest から起動したときは記録しない。
+- 一覧: `.venv314\Scripts\python.exe SerialController\DetectionMarginLog.py --days 7`。
+- 反映には PokeCon の再起動が必要（`PythonCommandBase.py` の変更のため）。再起動・実機での記録は未確認。
+- ZA_story 内で `cv2.matchTemplate` を直接呼ぶ判定（9 か所）、ActionPromptCheck、SSR 系の独自判定は対象外。
+- `DevStudio/TemplateImageAudit.py` を追加（読み取り専用）。同じ内容の重複、Template 配下で同じ相対パスなのに
+  内容が違う画像、ファイル名がどのソース・JSON にもない未使用候補を一覧にする。実行時に組み立てる名前や
+  フォルダーごと読む使い方は検出できない。2026-11-23 の結果は `reports/template_image_audit_20261123.md`。
+- テスト: `tests.test_detection_margin_log`、`tests.test_template_image_audit`（18 件成功）。
+  `tests.test_automation_features` 全体は実行していない。

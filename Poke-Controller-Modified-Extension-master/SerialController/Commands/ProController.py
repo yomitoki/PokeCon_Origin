@@ -10,10 +10,13 @@ import time
 import threading
 from logging import getLogger, DEBUG, NullHandler
 
-from OperationGamepadMap import (DEFAULT_MAPPING, controls_for_token,
+from OperationGamepadMap import (DEFAULT_MAPPING, acquire_gamepad_sdl,
+                                 controls_for_token,
                                  gamepad_axis_token,
+                                 list_gamepad_names,
                                  normalize_gamepad_mapping,
-                                 opposite_axis_tokens)
+                                 opposite_axis_tokens,
+                                 release_gamepad_sdl)
 
 if TYPE_CHECKING:
     from Commands.Sender import Sender
@@ -26,6 +29,13 @@ class ProController:
     # side below one display frame of latency without sending duplicate serial
     # traffic or involving Tk's event loop.
     POLL_HZ = 240
+    # 2026-11-07 (HORIPAD FPS for Nintendo Switch, SDL 2.32 RAWINPUT): while ZR
+    # is held, every SDL update first writes the HID value (pressed) and then
+    # the XInput-correlated value (XInput reports RT=0 for this pad), so the
+    # axis alternates ~116 times/s and the last value of each batch is
+    # "released".  A pressed-side value of a trigger axis taught as a button is
+    # therefore kept for this long; the alternation repeats every ~17 ms.
+    TRIGGER_HOLD_SECONDS = 0.08
 
     CONTROL_BITS = {
         "Y": 2, "B": 3, "A": 4, "X": 5, "L": 6, "R": 7,
@@ -49,6 +59,7 @@ class ProController:
             control_mapping if control_mapping is not None else DEFAULT_MAPPING)
         self._active_axis_tokens = {}
         self._axis_suppressed_tokens = {}
+        self._axis_latch = {}  # axis index -> (pressed token, monotonic time last seen)
         self._preview_axis_tokens = {}
         self._preview_axis_suppressed_tokens = {}
         self._polled_button_states = {}
@@ -84,6 +95,9 @@ class ProController:
         self.axis_baseline = {}
         self.awaiting_neutral = True
         self.neutral_poll_count = 0
+        # 2026-11-18: set from the Tk thread when the PC-input target (主画面 / 副画面)
+        # changes; the loop releases once and waits for a neutral pad again.
+        self._neutral_gate_requested = False
         self.flag_print = False
         self.filename = ""
 
@@ -100,6 +114,7 @@ class ProController:
             self.hat_status = 0
             self._active_axis_tokens.clear()
             self._axis_suppressed_tokens.clear()
+            self._axis_latch.clear()
             self._preview_axis_tokens.clear()
             self._preview_axis_suppressed_tokens.clear()
             self.flag_print = True
@@ -117,11 +132,48 @@ class ProController:
                     pass
         return indices
 
+    def mapped_axis_signs(self):
+        """{axis index: {"+", "-"}} for axes taught as buttons/triggers."""
+        signs = {}
+        with self._mapping_lock:
+            sources = tuple(self.control_mapping.values())
+        for source in sources:
+            if source.startswith("axis:") and source[-1:] in ("+", "-"):
+                try:
+                    signs.setdefault(int(source[5:-1]), set()).add(source[-1])
+                except ValueError:
+                    pass
+        return signs
+
+    def rest_baseline(self, index, value, signs=None):
+        """A trigger baseline that never sits on the pressed side.
+
+        2026-11-07 (user: ZR assist "stops registering"): the rest value used
+        to be relearned from whatever the axis reported while input was being
+        re-enabled or the mapping re-applied. ZR is held for long stretches,
+        so a baseline of +1.0 was learned and afterwards a full press gave a
+        delta of 0 (never pressed) until the next relearn. A value on the
+        mapped (pressed) side is therefore replaced by 0.0, which still makes
+        both layouts work: separate triggers rest at -1 and press to +1,
+        combined trigger axes rest at 0 and press to +/-1.
+        """
+        value = float(value)
+        signs = self.mapped_axis_signs().get(index, set()) if signs is None else signs
+        if signs == {"+"}:
+            return min(value, 0.0)
+        if signs == {"-"}:
+            return max(value, 0.0)
+        if signs:  # both directions taught on one axis: its rest is the centre
+            return value if abs(value) < 0.5 else 0.0
+        return value
+
     def stabilize_mapped_axis_baselines(self, joystick):
         """Learn trigger rest values after SDL has finished initializing them."""
+        signs = self.mapped_axis_signs()
         for index in self.mapped_axis_indices():
             if index < joystick.get_numaxes():
-                self.axis_baseline[index] = float(joystick.get_axis(index))
+                self.axis_baseline[index] = self.rest_baseline(
+                    index, joystick.get_axis(index), signs.get(index, set()))
         self._axis_rebaseline_pending = False
 
     def report_physical_input(self, token, pressed):
@@ -219,16 +271,8 @@ class ProController:
 
     @staticmethod
     def devices():
-        """Return connected PC gamepads."""
-        names = []
-        try:
-            pygame.joystick.init()
-            for index in range(pygame.joystick.get_count()):
-                joystick = pygame.joystick.Joystick(index)
-                names.append("{}: {}".format(index, joystick.get_name()))
-        except Exception:
-            names = []
-        return names
+        """Return connected PC gamepads without initializing SDL on the calling thread."""
+        return list_gamepad_names()
 
     # stickの出力を0-255の範囲に補正する。
     def map_axis(self, val: float):
@@ -308,7 +352,42 @@ class ProController:
         self.stick_status_old[2] = self.stick_status_new[2]
         self.stick_status_old[3] = self.stick_status_new[3]
 
-    def event_check(self, events: List[pygame.Event]):
+    def latched_axis_token(self, index, token, now):
+        """Token for a trigger axis event, keeping a recent pressed side.
+
+        Only tokens taught as a Switch control are latched, so sticks and
+        unmapped directions are unchanged.  See TRIGGER_HOLD_SECONDS.
+        """
+        if token and self.physical_token_is_mapped(token):
+            self._axis_latch[index] = (token, now)
+            return token
+        latched = self._axis_latch.get(index)
+        if latched is not None:
+            if now - latched[1] <= self.TRIGGER_HOLD_SECONDS:
+                return latched[0]
+            del self._axis_latch[index]
+        return token
+
+    def expire_axis_latches(self, joystick, now):
+        """Release a latched trigger once no pressed value arrived for a while.
+
+        The polled value decides the final state, so a trigger held steady on a
+        pad without the alternation (no further events) stays pressed.
+        """
+        for index, (_token, seen) in list(self._axis_latch.items()):
+            if now - seen <= self.TRIGGER_HOLD_SECONDS:
+                continue
+            del self._axis_latch[index]
+            value = joystick.get_axis(index) if index < joystick.get_numaxes() else 0.0
+            current = gamepad_axis_token(index, value, self.axis_baseline.get(index, 0.0))
+            if self._active_axis_tokens.get(index, "") != current:
+                self._axis_transition(
+                    index, current, self._active_axis_tokens,
+                    self._axis_suppressed_tokens, self._apply_physical,
+                    allow_opposite=self.physical_token_is_mapped)
+
+    def event_check(self, events: List[pygame.Event], now=None):
+        now = time.monotonic() if now is None else now
         for i, event in enumerate(events):
             if (hasattr(event, "instance_id") and self.joystick_instance_id is not None
                     and int(event.instance_id) != self.joystick_instance_id):
@@ -321,6 +400,7 @@ class ProController:
                 current = gamepad_axis_token(
                     axis_index, event.dict["value"],
                     self.axis_baseline.get(axis_index, 0.0))
+                current = self.latched_axis_token(axis_index, current, now)
                 self._axis_transition(
                     axis_index, current, self._active_axis_tokens,
                     self._axis_suppressed_tokens, self._apply_physical,
@@ -370,6 +450,24 @@ class ProController:
     def input_is_enabled(self):
         return self.input_enabled_event is None or self.input_enabled_event.is_set()
 
+    def request_neutral_gate(self):
+        """Release the Switch once and wait for a neutral pad again (any thread may call this).
+
+        Used when the PC-input target changes between 主画面 and 副画面, so a button
+        held on one Switch is never pressed on the other.
+        """
+        self._neutral_gate_requested = True
+
+    def apply_neutral_gate_request(self, ser, flag_record):
+        """Loop side of ``request_neutral_gate``; True when a gate was started."""
+        if not self._neutral_gate_requested:
+            return False
+        self._neutral_gate_requested = False
+        self.suspend_input(ser, flag_record)
+        pygame.event.clear()
+        self.report_state("waiting_neutral")
+        return True
+
     def report_activity(self):
         now = time.monotonic()
         should_notify = (
@@ -397,6 +495,7 @@ class ProController:
         """Release Switch controls once, then discard input while permission is off."""
         self.bits_16 = 0
         self.hat_status = 0
+        self._axis_latch.clear()
         self.stick_status_old = [128, 128, 128, 128]
         self.stick_status_new = [128, 128, 128, 128]
         self.stick_bits = " 80 80 80 80"
@@ -455,6 +554,20 @@ class ProController:
             print(f"{self.filename} is closed.")
 
     def controller_loop(self, ser: Sender, flag_record: bool, ControllerLogDir: str):
+        # 2026-11-21: SDL の初期化・読み取り・終了をこのスレッドにまとめる
+        # （OperationGamepadMap の acquire_gamepad_sdl の説明を参照）。
+        if not acquire_gamepad_sdl(lambda: self.flag_procon):
+            return
+        try:
+            self._run_controller_loop(ser, flag_record, ControllerLogDir)
+        finally:
+            try:
+                pygame.quit()
+            except Exception:
+                pass
+            release_gamepad_sdl()
+
+    def _run_controller_loop(self, ser: Sender, flag_record: bool, ControllerLogDir: str):
         self._logger.info("Activate Pro Controller")
         print("*****Activate Pro Controller*****")
         # pygame初期化
@@ -465,8 +578,9 @@ class ProController:
         joystick.init()
         if hasattr(joystick, "get_instance_id"):
             self.joystick_instance_id = int(joystick.get_instance_id())
+        signs = self.mapped_axis_signs()
         self.axis_baseline = {
-            index: float(joystick.get_axis(index))
+            index: self.rest_baseline(index, joystick.get_axis(index), signs.get(index, set()))
             for index in range(joystick.get_numaxes())
         }
         self.poll_digital_states(joystick, forward=False, report=False)
@@ -497,6 +611,8 @@ class ProController:
                         self.neutral_poll_count = 0
                         pygame.event.clear()
                         self.report_state("waiting_neutral")
+                    # 送り先（主画面 / 副画面）の切替: 一度離して、ニュートラル確認からやり直す。
+                    self.apply_neutral_gate_request(ser, flag_record)
                     if self.awaiting_neutral:
                         # SDL/XInput trigger axes often start at 0 and settle at
                         # -1 after the first event pump. Relearn only axes that
@@ -527,7 +643,9 @@ class ProController:
                     # L/R-Stick and button/hat input are evaluated only while
                     # Camera > Display Settings grants explicit permission.
                     self.joystick_move_detection(joystick)
-                    self.event_check(events)
+                    now = time.monotonic()
+                    self.event_check(events, now)
+                    self.expire_axis_latches(joystick, now)
                     self.poll_digital_states(joystick, forward=True, report=True)
                     if self.send_message(ser, flag_record):
                         self.report_activity()
@@ -548,6 +666,5 @@ class ProController:
         finally:
             # 終了処理
             self.end_sequence(ser, flag_record)
-        pygame.quit()
         self._logger.info("Inactivate Pro Controller")
         print("*****Inactivate Pro Controller*****")

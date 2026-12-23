@@ -2849,6 +2849,40 @@ def ZA_mega_mode5_defeat_candidate_picture(self):
             "POKEMON_ZA_4_SELECT",
         ) if self.ZA_mega_mode5_defeat_select_confirmed(picture)), "")
 
+def ZA_mega_mode5_defeat_candidate_visible(self):
+    """候補の印を見ずに、今の画面の黒Comment／敗戦SELECTだけを返す。"""
+    if (not getattr(self, "_za_mega_mode5_defeat_sequence_active", False)
+            or not self.ZA_mega_mode5_defeat_ui_clear()):
+        return ""
+    if self.ZA_mega_mode5_defeat_black_comment_confirmed():
+        return "POKEMON_ZA_TEXT_BLACK_COMMENT"
+    return next((
+        picture for picture in (
+            "POKEMON_ZA_3_SELECT_TUTORIAL",
+            "POKEMON_ZA_3_SELECT",
+            "POKEMON_ZA_4_SELECT",
+        ) if self.ZA_mega_mode5_defeat_select_confirmed(picture)), "")
+
+def ZA_mega_mode5_defeat_retry_confirmed_in_latch(self):
+    """今の負けの扱い（黒背景の確認から）の間に、再挑戦の選択肢を選んだか返す。"""
+    since=float(getattr(
+        self, "_za_mega_mode5_defeat_background_since", 0.0))
+    answered_at=float(getattr(
+        self, "_za_mega_mode5_retry_menu_answered_at", 0.0))
+    return since > 0.0 and answered_at >= since
+
+def ZA_mega_mode5_stale_candidate_note(self, key, detection, action):
+    """残った印の扱いの記録を、内容が変わった時か30秒ごとだけ出す。"""
+    now=time.monotonic()
+    if (key == getattr(self, "_za_mega_mode5_stale_candidate_note", "")
+            and now < float(getattr(
+                self, "_za_mega_mode5_stale_candidate_note_at", 0.0))
+            + 30.0):
+        return
+    self._za_mega_mode5_stale_candidate_note=key
+    self._za_mega_mode5_stale_candidate_note_at=now
+    self.ZA_mega_mode5_trace(detection, action, force=True)
+
 def ZA_mega_mode5_defeat_event_name_recovery_ready(self):
     """残留した敗戦ラッチから最終イベントの名称確認へ退避できるか返す。"""
     if (not getattr(self, "_za_mega_last_battle_mode", False)
@@ -2858,18 +2892,31 @@ def ZA_mega_mode5_defeat_event_name_recovery_ready(self):
                 self, "_za_mega_mode5_event_attack_wait_field", False)):
         return False
 
-    # 遅れて表示された実SELECT／黒Commentを必ず優先する。
+    # ボス名が見えない時は名称救済に入らない。本当の負けの黒い画面には
+    # ボス名が出ないので（12/18 副画面 LAST_48 の負けの動画4本）、先に
+    # 見て、負けの画面で黒Comment／SELECTの照合を重ねない。
+    if not self.image_check("POKEMON_ZA_LAST_BATTLE_NAME"):
+        self._za_mega_mode5_last_name_no_hard_since=0.0
+        self._za_mega_mode5_last_name_last_seen_at=0.0
+        return False
+    # 遅れて表示された実SELECT／黒Commentを必ず優先する（今の画面で見る）。
     # 黒背景単独は敗戦確定ではないため、名称救済を阻止しない。
-    if self.ZA_mega_mode5_defeat_candidate_picture():
+    # 出来事の暗転・会話で立った候補の印は、画面から消えても残る。印で
+    # 判断すると、ボス名が見えていても名称救済へ入れず、黒背景のA送りを
+    # 続けて止まる（12/18 副画面 LAST_48、07:20〜07:58）。
+    if self.ZA_mega_mode5_defeat_candidate_visible():
+        self._za_mega_mode5_last_name_no_hard_since=0.0
+        self._za_mega_mode5_last_name_last_seen_at=0.0
+        return False
+    # 本当の負けで再挑戦の選択肢を選んだ後（同じ負けの扱いの間）は、
+    # 従来どおり残った印で名称救済を止め、FIELD復帰を待つ。
+    if (getattr(self, "_za_mega_mode5_defeat_candidate_picture", "")
+            and self.ZA_mega_mode5_defeat_retry_confirmed_in_latch()):
         self._za_mega_mode5_last_name_no_hard_since=0.0
         self._za_mega_mode5_last_name_last_seen_at=0.0
         return False
     if getattr(
             self, "_za_mega_mode5_event_name_ui_missing_latched", False):
-        self._za_mega_mode5_last_name_no_hard_since=0.0
-        self._za_mega_mode5_last_name_last_seen_at=0.0
-        return False
-    if not self.image_check("POKEMON_ZA_LAST_BATTLE_NAME"):
         self._za_mega_mode5_last_name_no_hard_since=0.0
         self._za_mega_mode5_last_name_last_seen_at=0.0
         return False
@@ -3145,19 +3192,66 @@ def ZA_mega_mode5_indefinite_field_wait_update(
     # 黒Commentがなければ、黒背景単独の一致にかかわらずラッチを保持し
     # 既存の名称5秒確認→ZL→4技UI再確認を優先する。名称確認中に
     # SELECTが遅れて出れば、次周で通常の敗戦処理へ戻る。
+    # 出来事の暗転・会話で立った候補の印は、画面から消えても残る。印が
+    # あると名称5秒→ZL→4技の確認がすべて中止になり、黒背景のA送りを
+    # 続けて止まる（12/18 副画面 LAST_48、07:20〜07:58）。会話・メニュー・
+    # R_push が名前と一緒に見える間は、印を残して従来の負けの扱い
+    # （主ループの画面の処理）へ渡す。
+    stale_candidate=str(getattr(
+        self, "_za_mega_mode5_defeat_candidate_picture", ""))
+    if stale_name_recovery and stale_candidate:
+        stale_blocker=(
+            self.ZA_mega_mode5_event_attack_blocked()
+            or ("POKEMON_ZA_R_push"
+                if self.image_check("POKEMON_ZA_R_push") else ""))
+        if stale_blocker:
+            stale_name_recovery=False
+            self._za_mega_mode5_last_name_no_hard_since=0.0
+            self._za_mega_mode5_last_name_last_seen_at=0.0
+            self.ZA_mega_mode5_stale_candidate_note(
+                "KEPT:" + stale_blocker,
+                "DEFEAT_STALE_CANDIDATE_KEPT",
+                "{} の印は残す（{} が見える）。従来の負けの扱いへ".format(
+                    stale_candidate, stale_blocker))
     if stale_name_recovery:
+        if stale_candidate:
+            # 確かめる間だけ印を外す。4技の画面が出なければ元に戻す。
+            self._za_mega_mode5_defeat_candidate_picture=""
+            self.ZA_mega_mode5_stale_candidate_note(
+                "BYPASS",
+                "DEFEAT_STALE_CANDIDATE_BYPASS",
+                "{} の印が残り画面には無い。ボス名あり→名前5秒→ZL→4技を確かめる".format(
+                    stale_candidate))
         event_result=self.ZA_mega_mode5_event_lockon_bootstrap(
             nofiled,
             resume_screen_detected=True,
             field_screen_detected=False,
             allow_missing_field_fallback=True,
             require_name_lockon=True)
+        stale_fallback=False
+        if (stale_candidate
+                and event_result not in (
+                    "POKEMON_ZA_LAST_BATTLE_MOVE_UI",
+                    "EVENT_ATTACK_UI_MISSING_AFTER_ZL")
+                and not getattr(
+                    self, "_za_mega_mode5_defeat_candidate_picture", "")):
+            # 4技の画面を確かめられなかった（待ち・妨げ・中止）間は印を戻す。
+            self._za_mega_mode5_defeat_candidate_picture=stale_candidate
+            # 名前5秒を数えている間だけ待つ。それ以外は従来の負けの扱いへ。
+            stale_fallback=event_result not in (
+                "WAIT_LAST_BATTLE_NAME_5S", "WAIT_EVENT_ATTACK_UI")
         self.ZA_MOVE_LStick(dir1,dir2,dir3,dir4,1,"END")
         self.ZA_MOVE_SEE(action="END",in_see_r=see_r)
         if event_result == "POKEMON_ZA_LAST_BATTLE_MOVE_UI":
             # 実入力直前／途中の遅延SELECTも止められるよう、敗戦
             # ラッチは最初の固有技入力が成功するまで維持する。
             self.ZA_mega_mode5_field_wait_reset()
+            if stale_candidate:
+                self.ZA_mega_mode5_trace(
+                    "DEFEAT_STALE_CANDIDATE_CLEARED",
+                    "{} の印を外した（ボス名5秒→ZL→4技の画面を確認）".format(
+                        stale_candidate),
+                    force=True)
             self.ZA_mega_mode5_trace(
                 "DEFEAT_EVENT_NAME_LOCKON",
                 "defeat SELECT absent; boss name 5s -> ZL move UI",
@@ -3170,10 +3264,18 @@ def ZA_mega_mode5_indefinite_field_wait_update(
             return "waiting"
         if event_result != "WAIT_EVENT_ATTACK_UI":
             self.ZA_ZL_ACTION("END")
-        self.ZA_mega_mode5_trace(
-            "DEFEAT_EVENT_NAME_RECOVERY",
-            "stale defeat latch; wait boss name 5s before ZL")
-        return "waiting"
+        if not stale_fallback:
+            self.ZA_mega_mode5_trace(
+                "DEFEAT_EVENT_NAME_RECOVERY",
+                "stale defeat latch; wait boss name 5s before ZL")
+            return "waiting"
+        # 名前5秒を数えていない（対象外・妨げ・ZL後の別画面）時は、戻した
+        # 印で従来の負けの扱い（主ループの画面の処理）へ渡す。
+        self.ZA_mega_mode5_stale_candidate_note(
+            "FALLBACK:" + str(event_result or "NONE"),
+            "DEFEAT_STALE_CANDIDATE_KEPT",
+            "{} の印を戻す（{}）。従来の負けの扱いへ".format(
+                stale_candidate, event_result or "名前5秒の対象外"))
 
     defeat_state=self.ZA_mega_mode5_defeat_wait_update()
     if defeat_state == "defeat":

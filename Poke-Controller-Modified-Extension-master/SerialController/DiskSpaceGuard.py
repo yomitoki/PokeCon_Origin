@@ -51,3 +51,60 @@ def disk_space_violations(paths, min_free_gb=5.0, max_usage_percent=95.0,
             result["error"] = str(error)
             violations.append(result)
     return violations
+
+
+# 2026-11-21 ユーザー: 記録の開始は記録ファイルを置くドライブだけを調べる。PokeCon のあるドライブは
+# 空きが少なくなったら（既定 10GB 未満）ポップアップで知らせるだけにして、Commands・映像は止めない。
+DEFAULT_TOOL_DRIVE_WARN_FREE_GB = 10.0
+
+
+def drive_free_space(path, usage_provider=shutil.disk_usage):
+    """``{"drive", "path", "free_gb", "used_percent"}`` for the drive holding *path*."""
+    requested_path = os.path.abspath(path or os.curdir)
+    existing_path = requested_path
+    while not os.path.exists(existing_path):
+        parent = os.path.dirname(existing_path)
+        if parent == existing_path:
+            break
+        existing_path = parent
+    drive, _ = os.path.splitdrive(existing_path)
+    usage = usage_provider(existing_path)
+    gib = float(1024 ** 3)
+    return {
+        "drive": drive or os.path.abspath(os.sep),
+        "path": requested_path,
+        "free_gb": usage.free / gib,
+        "used_percent": 100.0 * usage.used / usage.total if usage.total else 100.0,
+    }
+
+
+class LowFreeSpaceNotifier(object):
+    """Warn once each time the free space drops below the threshold (no repeat while it stays low).
+
+    It is armed again after the free space comes back to ``threshold + rearm_margin_gb``,
+    so a value hovering around the threshold does not raise a popup every check.
+    A threshold of 0 or less turns the warning off.
+    """
+
+    def __init__(self, rearm_margin_gb=1.0):
+        self.rearm_margin_gb = max(0.0, float(rearm_margin_gb))
+        self.warned = False
+
+    def update(self, free_gb, threshold_gb):
+        """Return True when a new warning should be shown now."""
+        try:
+            threshold = float(threshold_gb)
+            free = float(free_gb)
+        except (TypeError, ValueError):
+            return False
+        if threshold <= 0:
+            self.warned = False
+            return False
+        if free < threshold:
+            if self.warned:
+                return False
+            self.warned = True
+            return True
+        if free >= threshold + self.rearm_margin_gb:
+            self.warned = False
+        return False

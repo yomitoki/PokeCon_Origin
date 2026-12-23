@@ -26,6 +26,7 @@ from CommandRecordingMerge import find_ffmpeg
 
 
 SCHEMA_VERSION = 1
+CLOCK_NAME = "time.monotonic"
 DEVSTUDIO_MANIFEST_FIELDS = (
     "generation", "final_source", "source_backup", "video_sync_offset",
 )
@@ -328,22 +329,87 @@ class OperationCaptureSession:
                 raise RuntimeError("操作セッションはすでに記録中です。")
             now = time.monotonic() if started is None else float(started)
             number = len(self.manifest["segments"]) + 1
+            # 2026-11-21: 主画面・副画面の2本の記録を並べて読めるよう、共通の時計
+            # （time.monotonic。同じ PokeCon の中なら両画面で同じ値）も残す。
+            # ``clock_reference`` は同じ瞬間に取った monotonic と壁時計の組で、
+            # 別の PokeCon・再起動後の記録と比べるときに clock を時刻へ直すのに使う。
+            reference_clock = time.monotonic()
+            reference_wall = datetime.datetime.now().isoformat(timespec="microseconds")
             segment = {
                 "number": number,
                 "recorder_dir": os.path.abspath(recorder_dir),
                 "timeline_start": float(self.manifest.get("active_duration", 0.0)),
                 "started_wall": datetime.datetime.now().isoformat(timespec="milliseconds"),
+                "started_clock": round(now, 6),
+                "clock_reference": {"monotonic": round(reference_clock, 6),
+                                    "wall": reference_wall},
                 "duration": None,
                 "media_hint": "",
             }
             self.manifest["segments"].append(segment)
+            self.manifest["clock"] = CLOCK_NAME
             self._segment_started = now
             self.manifest["status"] = "recording"
             self._append_event({"kind": "resume" if number > 1 else "start",
                                 "time": segment["timeline_start"], "segment": number,
-                                "wall_time": segment["started_wall"]})
+                                "wall_time": segment["started_wall"],
+                                "clock": segment["started_clock"]})
             self._save()
             return segment
+
+    def _timeline_at(self, clock):
+        """Session timeline (seconds, paused spans excluded) for a ``time.monotonic`` value."""
+        if self._segment_started is None:
+            return float(self.manifest.get("active_duration", 0.0)), 0.0
+        segment = self.manifest["segments"][-1]
+        segment_time = max(0.0, float(clock) - self._segment_started)
+        return float(segment["timeline_start"]) + segment_time, segment_time
+
+    def record_input_target(self, target, occurred=None, reason="switch"):
+        """2026-11-21: PC操作の送り先（main / companion）を events.jsonl に残す。
+
+        ゲームパッドは一つなので、入力が inputs.jsonl に入るのは送り先の画面の記録だけ。
+        切替を主画面・副画面の両方の記録に同じ clock で書いておけば、2本を並べたときに
+        「ここで相手の画面へ操作を移した」と分かる。記録中（区間の途中）だけ書く。
+        """
+        with self.lock:
+            if not self.active:
+                return None
+            now = time.monotonic() if occurred is None else float(occurred)
+            timeline, segment_time = self._timeline_at(now)
+            item = {
+                "kind": "input_target", "target": str(target or ""),
+                "reason": str(reason or ""), "time": round(timeline, 6),
+                "segment": int(self.manifest["segments"][-1]["number"]),
+                "segment_time": round(segment_time, 6), "clock": round(now, 6),
+                "wall_time": datetime.datetime.now().isoformat(timespec="milliseconds"),
+            }
+            self._append_event(item)
+            return item
+
+    def set_pair(self, pair_id, role, partner_role, partner_session_id, partner_session_dir,
+                 clock=None):
+        """2026-11-21: 「両方開始」で同時に始めた相手の記録（組）を session.json に残す。"""
+        with self.lock:
+            now = time.monotonic() if clock is None else float(clock)
+            pair = {
+                "pair_id": str(pair_id), "role": str(role),
+                "partner_role": str(partner_role),
+                "partner_session_id": str(partner_session_id or ""),
+                "partner_session_dir": os.path.abspath(partner_session_dir)
+                if partner_session_dir else "",
+                "paired_clock": round(now, 6),
+                "paired_wall": datetime.datetime.now().isoformat(timespec="milliseconds"),
+            }
+            self.manifest["pair"] = pair
+            event = dict(pair, kind="pair")
+            if self._segment_started is not None:
+                timeline, _segment_time = self._timeline_at(now)
+                event["time"] = round(timeline, 6)
+                event["segment"] = int(self.manifest["segments"][-1]["number"])
+            self._append_event(event)
+            self._save()
+            return dict(pair)
 
     def record_input(self, message, occurred=None, wall_time=None,
                      source="pc_gamepad"):
@@ -366,6 +432,8 @@ class OperationCaptureSession:
                 "kind": "input", "line": line, "time": round(timeline, 6),
                 "segment": int(segment["number"]),
                 "segment_time": round(segment_time, 6), "wall_time": wall,
+                # 2026-11-21: 押した瞬間の共通の時計（wall_time は書き込んだ時刻で少し遅れる）
+                "clock": round(now, 6),
                 "message": str(message), "summary": decoded["summary"],
                 "source": str(source or "pc_gamepad"),
                 "buttons": decoded["buttons"], "hat": decoded["hat"],
@@ -553,6 +621,54 @@ def _render_input_overlay(clean_path, overlay_avi, inputs, output_size=(1280, 72
         frame_index += 1
     writer.release()
     capture.release()
+
+
+_ISOLATED_FINALIZE_CHILD = (
+    "import json, sys\n"
+    "sys.path.insert(0, sys.argv[1])\n"
+    "try:\n"
+    "    from OperationCaptureSession import finalize_operation_session\n"
+    "    result = {'outputs': finalize_operation_session(sys.argv[2])}\n"
+    "except BaseException as error:\n"
+    "    result = {'error': str(error) or type(error).__name__}\n"
+    "sys.stdout.write('\\n' + json.dumps(result) + '\\n')\n"
+    "sys.exit(1 if 'error' in result else 0)\n")
+
+
+def finalize_operation_session_isolated(session_dir, python=None, runner=None):
+    """Run finalize_operation_session() in a separate IDLE-priority process.
+
+    2026-11-07 (user): a new operation capture may start while the previous
+    session is still being merged.  The input-overlay render (an OpenCV/Python
+    loop) and the libx264 encoders must not take CPU or the GIL from the live
+    60 fps capture/display, so the whole merge runs outside the PokeCon
+    process at IDLE priority (its ffmpeg children inherit IDLE), in line with
+    the finalizer rule of CODEX_HANDOFF "録画終了処理中の固まり防止".  Outputs,
+    codecs, fps and session.json are identical to the in-process merge.
+    """
+    import sys
+    runner = runner or subprocess.run
+    command = [python or sys.executable, "-c", _ISOLATED_FINALIZE_CHILD,
+               os.path.dirname(os.path.abspath(__file__)), os.path.abspath(session_dir)]
+    options = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE,
+               "text": True, "encoding": "utf-8", "errors": "replace"}
+    if os.name == "nt":
+        options["creationflags"] = (getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+                                    | getattr(subprocess, "IDLE_PRIORITY_CLASS", 0x00000040))
+    completed = runner(command, **options)
+    result = None
+    for line in reversed((completed.stdout or "").strip().splitlines()):
+        try:
+            result = json.loads(line)
+            break
+        except ValueError:
+            continue
+    if not isinstance(result, dict):
+        raise RuntimeError("結合プロセスが結果を返しませんでした（終了コード {}）。\n{}".format(
+            completed.returncode, str(completed.stderr or "")[-800:]))
+    if completed.returncode != 0 or "error" in result:
+        raise RuntimeError(result.get("error") or "結合プロセスが失敗しました。")
+    return result["outputs"]
 
 
 def finalize_operation_session(session_dir, ffmpeg_path=None):

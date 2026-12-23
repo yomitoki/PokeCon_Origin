@@ -501,9 +501,14 @@ def ZA_Common_furadari_map_battle_recovery(self):
         self._za_furadari_map_view_active = True
     self.ZA_ZL_ACTION("")
 
+    # 12/18 F158: 野生のポケモンに見つかった時の目の印（桃色の帯）は _HIGH_POKE の見本にだけ当たる（GURI_97 の画面で 0.90。
+    # _HIGH は 0.45、EYE は 0.69 で閾値 0.8 に届かない）。見ないと、見つかったままでも「一度も目の印が見えない」として10回で
+    # 諦めて地図へ戻り、警告→戻しを繰り返した（12/18 20:51〜21:03 に59回、主人公が倒れるまで。21:08 にも再発）。
+    # ほかの戻し（COMMON_BATTLE_RETURN の threat_visible）と同じく、3つの見本を見る
     eye_visible = (
         self.image_check("POKEMON_ZA_EYE_CHECK_HIGH")
-        or self.image_check("POKEMON_ZA_EYE_CHECK"))
+        or self.image_check("POKEMON_ZA_EYE_CHECK")
+        or self.image_check("POKEMON_ZA_EYE_CHECK_HIGH_POKE"))
     eye_seen = bool(getattr(
         self, "_za_furadari_map_eye_seen", False))
     if eye_visible:

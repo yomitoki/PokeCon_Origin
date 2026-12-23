@@ -49,7 +49,9 @@ def importAllModules(base_path, mod_names=None, errors=None):
         logger.debug(f"Import module: {name}")
         try:
             modules.append(importlib.import_module(name))
-        except Exception as error:
+        except (Exception, SystemExit) as error:
+            # 2026-11-07: import だけで sys.exit するスクリプトが 1 つあると、SystemExit が読み込みのスレッドごと
+            # 終わらせ、Commands が「Loading...」のまま空になった。他の失敗と同じくそのファイルだけ除外する。
             logger.exception("Could not import command module: %s", name)
             if errors is not None:
                 errors.append({"module": str(name), "error": str(error)})

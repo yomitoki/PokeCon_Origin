@@ -31,6 +31,7 @@ from DiscordNotify import Discord_Notify
 from Commands import CommandBase
 from Commands.Keys import Hat, KeyPress
 from ThreadCancellation import raise_in_thread, request_stop_flags
+import DetectionMarginLog
 
 if TYPE_CHECKING:
     from Window import PokeControllerApp
@@ -1179,6 +1180,10 @@ class ImageProcPythonCommand(PythonCommand):
             tm_mode = "NCC" if mask_path is not None else "ZNCC"
             print(f"{template_path} {tm_mode} value: {max_val}")
 
+        # 検知の余裕を集計する（判定は変えない）
+        if isinstance(template_path, str):
+            DetectionMarginLog.record(self, template_path, template_path, max_val, threshold, res)
+
         # canvasに検出位置を表示
         if show_position:
             if crop_pillow != []:
@@ -1268,6 +1273,11 @@ class ImageProcPythonCommand(PythonCommand):
             tm_mode = "ZNCC" if (mask_path_list == [] or mask_path_list is None) else "NCC"
             for template_path, max_val in zip(template_path_list, max_val_list):
                 print(f"{template_path} {tm_mode} value: {max_val}")
+
+        # 検知の余裕を集計する（判定は変えない）
+        for template_path, max_val, judge in zip(template_path_list, max_val_list, judge_list):
+            if isinstance(template_path, str):
+                DetectionMarginLog.record(self, template_path, template_path, max_val, threshold, judge)
 
         # canvasに検出位置を表示
         if show_position:

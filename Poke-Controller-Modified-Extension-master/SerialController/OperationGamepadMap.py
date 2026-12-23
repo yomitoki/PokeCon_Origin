@@ -71,6 +71,63 @@ def opposite_axis_tokens(first, second):
             and first[:-1] == second[:-1] and first[-1:] != second[-1:])
 
 
+# 2026-11-21 (ユーザー: PCゲームパッドの入力が届かない): SDL のジョイスティックを
+# Tk スレッドで初期化して別スレッドで読むと、RAWINPUT 経由のボタン・十字キーが
+# 読み取り側に届かない（実測: 同じ操作で 0 回。読むスレッドで初期化すると 400 回超）。
+# そこで「初期化・読み取り・終了」は常に同じ1スレッドで行い、同時に1つだけにする。
+_gamepad_sdl_lock = threading.Lock()
+_gamepad_names = []
+
+
+def acquire_gamepad_sdl(keep_waiting=None):
+    """Become the only thread using SDL joysticks; False when waiting was cancelled."""
+    while not _gamepad_sdl_lock.acquire(timeout=0.05):
+        if keep_waiting is not None and not keep_waiting():
+            return False
+    return True
+
+
+def release_gamepad_sdl():
+    _gamepad_sdl_lock.release()
+
+
+def list_gamepad_names(timeout=5.0):
+    """Connected pads, listed on a short-lived thread that also shuts SDL down.
+
+    While a reader owns SDL, the names from the last listing are returned so the
+    reader's joystick is never re-initialized or closed from another thread.
+    """
+    if not _gamepad_sdl_lock.acquire(blocking=False):
+        return list(_gamepad_names)
+
+    def enumerate_pads():
+        global _gamepad_names
+        names = []
+        pygame = None
+        try:
+            import pygame
+            pygame.joystick.init()
+            for index in range(pygame.joystick.get_count()):
+                joystick = pygame.joystick.Joystick(index)
+                names.append("{}: {}".format(index, joystick.get_name()))
+        except Exception:
+            names = []
+        finally:
+            try:
+                if pygame is not None:
+                    pygame.joystick.quit()
+            except Exception:
+                pass
+            _gamepad_names = names
+            _gamepad_sdl_lock.release()
+
+    worker = threading.Thread(target=enumerate_pads, daemon=True,
+                              name="GamepadEnumerate")
+    worker.start()
+    worker.join(timeout)
+    return list(_gamepad_names)
+
+
 class OperationGamepadProfileStore:
     def __init__(self, path):
         self.path = os.path.abspath(path)
@@ -155,6 +212,8 @@ class GamepadTeachMonitor:
 
     def _run(self):
         import pygame
+        if not acquire_gamepad_sdl(lambda: not self.stop_event.is_set()):
+            return
         try:
             pygame.init()
             if pygame.joystick.get_count() <= self.joystick_index:
@@ -238,6 +297,7 @@ class GamepadTeachMonitor:
                 pygame.quit()
             except Exception:
                 pass
+            release_gamepad_sdl()
 
 
 class OperationGamepadMapDialog:

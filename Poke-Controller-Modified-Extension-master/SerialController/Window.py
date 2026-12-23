@@ -76,7 +76,8 @@ from ImageDetectionMonitor import (crop_search_region, filter_target_names,
                                    resolve_template_path)
 from AnalysisRules import AnalysisRuleEngine, ANALYSIS_TYPES, CONDITION_TYPES
 from ObjectDetectionAssist import ObjectDetectionAssistWindow
-from DiskSpaceGuard import disk_space_violations
+from DiskSpaceGuard import (DEFAULT_TOOL_DRIVE_WARN_FREE_GB, LowFreeSpaceNotifier,
+                            disk_space_violations, drive_free_space)
 from Recording import (CaptureRecorder, DETECTION_STOP_REQUESTED,
                        FinalizeJobAlreadyRunning,
                        prepare_segment_merge_source_alias,
@@ -130,9 +131,28 @@ from CommandRecoveryWindow import CommandRecoveryWindow
 from OperationCaptureSession import (OperationCaptureSession,
                                      find_paused_session,
                                      finalize_operation_session,
+                                     finalize_operation_session_isolated,
                                      operation_input_source_is_recordable,
                                      paused_session_names,
                                      remove_session_directory)
+
+
+def _operation_finalize_alive(owner, session_dir=None):
+    """True while an operation-capture merge runs (any, or the given session's).
+
+    2026-11-07: merges may overlap a new capture and each other, so they are
+    tracked per session in ``_operation_finalize_jobs``.  The legacy single
+    ``_operation_finalize_thread`` attribute is still honoured.
+    """
+    jobs = dict(getattr(owner, "_operation_finalize_jobs", None) or {})
+    if session_dir is not None:
+        thread = jobs.get(os.path.abspath(session_dir))
+        return bool(thread is not None and thread.is_alive())
+    threads = list(jobs.values())
+    legacy = getattr(owner, "_operation_finalize_thread", None)
+    if legacy is not None:
+        threads.append(legacy)
+    return any(thread is not None and thread.is_alive() for thread in threads)
 from OperationGamepadMap import (OperationGamepadMapDialog,
                                  OperationGamepadProfileStore)
 from AutomationTriggers import (StableRuleEvaluator, discover_state_values,
@@ -200,9 +220,16 @@ from VideoInputPolicy import (guard_combobox_mousewheel,
 from SharedDebugLibrary import (SharedDebugConflictError, default_library_path,
                                 read_shared_debug, write_shared_debug)
 from SoftwareControllerState import SoftwareControllerState
+import RecordingRetention
+from ExternalControlBridge import (BridgeInputJob, ExternalControlBridge,
+                                   DEFAULT_IDLE_MINUTES as EXTERNAL_BRIDGE_DEFAULT_IDLE_MINUTES,
+                                   ENABLE_REQUEST_POLL_SECONDS as EXTERNAL_BRIDGE_REQUEST_POLL_SECONDS)
 from PIL import Image, ImageTk, ImageDraw, ImageFont
 from KeyConfig import PokeKeycon
 from Keyboard import SwitchKeyboardController
+from ManualInputTarget import (ManualInputTarget, PcOperationPanel,
+                               MAIN as MANUAL_INPUT_MAIN, COMPANION as MANUAL_INPUT_COMPANION)
+from PaneLogRouting import route_stdout as route_pane_stdout
 from LineNotify import Line_Notify
 from DiscordNotify import Discord_Notify
 from ExternalTools import SocketCommunications, MQTTCommunications
@@ -307,6 +334,21 @@ class PokeControllerApp:
         self._restart_needs_start_confirmation = bool(restart_state)
         self._main_thread = threading.current_thread()
         self._gui_action_queue = queue.Queue()
+        # Claude Code control bridge (ExternalControlBridge).  Created here, before
+        # any widget, with its enable-request poll and its own Tk pump: Tk keeps
+        # servicing `after` timers inside wait_window and native message boxes, so
+        # `pokecon_ctl.py on` and the dialog endpoints work even while a startup
+        # popup (camera / Serial / InputSet warnings) blocks the rest of __init__.
+        # Never persisted: every PokeCon start begins with the bridge OFF.
+        self.profile = profile
+        self.external_bridge_enabled = tk.BooleanVar(value=False)
+        self.external_bridge_idle_minutes = tk.StringVar(value="30")
+        self.external_bridge_status = tk.StringVar(value="ブリッジ: OFF（起動時は常にOFF）")
+        self.external_bridge = ExternalControlBridge(self)
+        self._external_bridge_watch_id = None
+        self._external_bridge_request_poll_id = None
+        self.external_bridge.start_gui_pump(self.root)
+        self._schedule_external_bridge_request_poll()
         self._pending_panel_outputs = {}
         self._pending_panel_output_lock = threading.Lock()
         self._pending_command_text = {}
@@ -370,6 +412,7 @@ class PokeControllerApp:
         self._operation_gamepad_dialog = None
         self._active_operation_gamepad_mapping = {}
         self._operation_finalize_thread = None
+        self._operation_finalize_jobs = {}
         self._operation_latest_pause_image = ""
         self._operation_discard_paths = set()
         self._operation_disk_last_check = 0.0
@@ -750,6 +793,9 @@ class PokeControllerApp:
         self.pc_gamepad_input_enabled.trace_add(
             "write", self._pc_gamepad_input_request_changed)
         self.pc_gamepad_input_status = tk.StringVar(value="操作停止中")
+        # 2026-11-18: PCゲームパッド・キーボードの送り先（主画面 / 副画面）。
+        # ProController は Sender の代わりにこのルーターへ送る（ManualInputTarget.py）。
+        self.manual_input = ManualInputTarget(self)
         self.image_assist_enabled = tk.BooleanVar(value=False)
         self.image_assist_output = tk.StringVar(value="Output#2")
         self.image_assist_game_tag = tk.StringVar(value="すべて")
@@ -1215,6 +1261,12 @@ class PokeControllerApp:
         self.record_output_dir.trace_add("write", self._record_output_dir_changed)
         self.record_min_free_gb = tk.DoubleVar(value=5.0)
         self.record_max_disk_usage_percent = tk.DoubleVar(value=95.0)
+        # 2026-11-21: PokeCon のあるドライブの空きの警告（GB 未満でポップアップ。止めない。0 で無効）
+        self.tool_drive_warn_free_gb = tk.DoubleVar(value=DEFAULT_TOOL_DRIVE_WARN_FREE_GB)
+        self._tool_drive_notifier = LowFreeSpaceNotifier()
+        self._tool_drive_warning_window = None
+        self._tool_drive_warning_text = None
+        self.record_retention_hours = tk.DoubleVar(value=RecordingRetention.DEFAULT_RETENTION_HOURS)
         self.recording_lf.pack(fill="x", padx=5, pady=5)
         self._build_command_monitor_recording_tab(self.recording_monitor_page)
         self.recording_mode_tabs.pack(fill="both", expand=True, padx=3, pady=3)
@@ -1354,6 +1406,21 @@ class PokeControllerApp:
         )  # modified
         self.right_stick_mouse_checkbox.grid(column="2", padx="10", pady="5", row="1", sticky="ew")
         self.right_stick_mouse_checkbox.configure(command=self.activate_Right_stick_mouse)
+        # Claude Code control bridge: the variables were created at the top of
+        # __init__ together with the bridge object; only the widgets live here.
+        self.external_bridge_checkbox = ttk.Checkbutton(self.software_lf)
+        self.external_bridge_checkbox.configure(
+            text="Claude Code操作を許可（127.0.0.1ブリッジ）",
+            variable=self.external_bridge_enabled, command=self.toggle_external_bridge)
+        self.external_bridge_checkbox.grid(
+            column="0", columnspan="2", padx="10", pady="5", row="2", sticky="w")
+        external_bridge_idle_f = ttk.Frame(self.software_lf)
+        ttk.Label(external_bridge_idle_f, text="無操作で自動OFF(分)").pack(side="left")
+        ttk.Spinbox(external_bridge_idle_f, from_=0, to=720, increment=5, width=5,
+                    textvariable=self.external_bridge_idle_minutes).pack(side="left", padx=(3, 0))
+        external_bridge_idle_f.grid(column="2", padx="10", pady="5", row="2", sticky="w")
+        ttk.Label(self.software_lf, textvariable=self.external_bridge_status).grid(
+            column="0", columnspan="3", padx="10", pady=(0, 5), row="3", sticky="w")
         self.software_lf.configure(height="200", text="Software")
         self.software_lf.grid(padx="5", sticky="ew")
         self.hardware_lf = ttk.Labelframe(self.manual_control_f)
@@ -1387,6 +1454,13 @@ class PokeControllerApp:
         self.refresh_pc_gamepads()
         self.hardware_lf.configure(height="200", text="Hardware", width="200")
         self.hardware_lf.grid(column="0", padx="5", row="1", sticky="ew")
+        # 2026-11-18: PC操作の送り先（主画面 / 副画面）と、画面ごとの操作記録の状態・切替。
+        # 「別ウィンドウで表示」で同じ欄を独立した小さなウィンドウにも出せる。
+        self.pc_operation_lf = ttk.Labelframe(
+            self.manual_control_f, text="PC操作の送り先・操作記録")
+        PcOperationPanel(self.pc_operation_lf, self.manual_input).pack(
+            fill="x", padx=5, pady=5)
+        self.pc_operation_lf.grid(column="0", padx="5", row="2", sticky="ew")
         self.manual_control_f.configure(height="200", width="200")
         self.controller_nb.add(self.manual_control_tab, padding="0", text="Manual Control")
         self.command_start_overrides = {}
@@ -2256,7 +2330,7 @@ class PokeControllerApp:
         self.shortcut_set_button_tooltip = ToolTip(
             self.shortcut_set_button, "ショートカットボタンへのスクリプトの割り当てを実行します"
         )
-        self.reload_command_button_tooltip = ToolTip(self.reload_command_button, "自動化スクリプトを再度読み込みます")
+        self.reload_command_button_tooltip = ToolTip(self.reload_command_button, "主画面の自動化スクリプトを再度読み込みます（副画面は副画面の「この画面のCommandsを再読込」で別に再読込）")
         self.start_button_tooltip = ToolTip(self.start_button, "自動化スクリプトを実行します")
         self.pause_button_tooltip = ToolTip(self.pause_button, "自動化スクリプトを一時停止します")
         self.force_stop_button_tooltip = ToolTip(
@@ -2513,6 +2587,10 @@ class PokeControllerApp:
         self.record_minimum_duration.set(self.settings.record_minimum_duration)
         self.record_min_free_gb.set(self.settings.record_min_free_gb)
         self.record_max_disk_usage_percent.set(self.settings.record_max_disk_usage_percent)
+        self.tool_drive_warn_free_gb.set(getattr(
+            self.settings, "tool_drive_warn_free_gb", DEFAULT_TOOL_DRIVE_WARN_FREE_GB))
+        self.record_retention_hours.set(getattr(self.settings, "record_retention_hours",
+                                                RecordingRetention.DEFAULT_RETENTION_HOURS))
         self.record_variable_command.set(self.settings.record_variable_command)
         self.record_variable_name.set(self.settings.record_variable_name)
         self.record_variable_start.set(self.settings.record_variable_start)
@@ -2774,6 +2852,8 @@ class PokeControllerApp:
         self.toggle_pc_gamepad_input()
         self.root.after(1000, self.preview_area_capture)
         self.root.after(50, self._drain_gui_actions)
+        # 2026-11-21: PokeCon のあるドライブの空きを定期的に見て、少なければ知らせるだけ（止めない）
+        self.root.after(self.TOOL_DRIVE_FIRST_CHECK_MS, self._check_tool_drive_space)
         # Audio devices have now been enumerated and the GUI is ready.  Use
         # an idle callback so an unavailable device never delays startup.
         self.root.after(700, self.start_audio_on_launch)
@@ -2814,6 +2894,11 @@ class PokeControllerApp:
         self._software_controller_thread = threading.Thread(
             target=self._software_controller_loop, daemon=True, name="SoftwareControllerSender")
         self._software_controller_thread.start()
+        # Claude Code control bridge: created and polled since the top of
+        # __init__; the status label exists now, so show the current state.
+        self._refresh_external_bridge_status()
+        # 録画の時間保持: 起動から少し置いて（機器を開いた後に）古い録画を削除する
+        self.root.after(15000, lambda: self._prune_old_recordings("startup"))
         try:
             debug_preferences = self._read_input_sets().get("command_debug_tools", {})
             self.command_debug_panel.set_maximize(bool(debug_preferences.get("maximize", False)))
@@ -7704,6 +7789,14 @@ class PokeControllerApp:
         refresh_filter()
         apply_config(saved if saved else {"start": locations[0]})
         refresh_favorites()
+        # 2026-11-10: the Claude Code bridge (/run-dialog/select, ExternalControlRunSelection)
+        # sets the start Step and the debug check boxes through these on the Tk thread.
+        self._command_run_dialog.controls = {
+            "command": command_name, "locations": locations,
+            "debug_options": list(options.get("debug_options", [])),
+            "display": find_display, "mapping": display_to_location,
+            "start": start_value, "debug": debug_vars,
+            "description": description, "refresh": refresh_description}
         self._command_run_dialog.present()
         self.root.wait_window(dialog)
         self._refresh_command_start_status()
@@ -10511,12 +10604,25 @@ class PokeControllerApp:
         except (tk.TclError, KeyError):
             input_owner, enabled = False, False
         should_run = keyboard_listener_should_run(enabled, input_owner)
-        if should_run and self.keyboard is None:
-            self.keyboard = SwitchKeyboardController(self.keyPress)
-            self.keyboard.listen()
-        elif not should_run and self.keyboard is not None:
-            self.keyboard.stop()
+        # 2026-11-18: the keyboard follows the PC-input target (主画面 / 副画面).
+        # For the main pane this is self.keyPress exactly as before.
+        manual_input = getattr(self, "manual_input", None)
+        route, key_press = (manual_input.keyboard_route() if manual_input is not None
+                            else (MANUAL_INPUT_MAIN, self.keyPress))
+        if route != MANUAL_INPUT_MAIN and key_press is None:
+            should_run = False
+        current = self.keyboard
+        if current is not None and (
+                not should_run
+                or getattr(self, "_keyboard_route", MANUAL_INPUT_MAIN) != route
+                or (route != MANUAL_INPUT_MAIN and getattr(current, "key", None) is not key_press)):
+            # stop() releases the keys held on the previous pane first.
+            current.stop()
             self.keyboard = None
+        if should_run and self.keyboard is None:
+            self.keyboard = SwitchKeyboardController(key_press)
+            self._keyboard_route = route
+            self.keyboard.listen()
 
     def _schedule_keyboard_focus_poll(self):
         if self._keyboard_focus_after_id is not None:
@@ -11328,7 +11434,11 @@ class PokeControllerApp:
                 control_mapping=gamepad_mapping,
                 physical_input_callback=self._queue_operation_gamepad_physical_input,
             )
-            self.procon.controller_loop(self.ser, self.flag_record, self.ControllerLogDir)
+            # 2026-11-18: 送り先（主画面 / 副画面）を切り替えられるよう、Sender ではなく
+            # ManualInputRouter へ送る。主画面のままなら従来どおり self.ser へ届く。
+            manual_input = getattr(self, "manual_input", None)
+            target_sender = manual_input.router if manual_input is not None else self.ser
+            self.procon.controller_loop(target_sender, self.flag_record, self.ControllerLogDir)
         except Exception as error:
             self._logger.warning("PC gamepad bridge could not start: %s", error)
             self._gui_action_queue.put(
@@ -11513,9 +11623,11 @@ class PokeControllerApp:
         # Keeping two independent checkboxes allowed a checked-but-inactive
         # combination after pause/re-enable.
         requested = bool(self.is_use_Pro_Controller.get())
-        if requested and self._command_execution_active():
+        if (requested and self._command_execution_active()
+                and not self._pc_input_targets_companion()):
             # Re-checking while Commands is still stopping used to create a
             # bridge that looked ready but was competing with the Command.
+            # 2026-11-18: 送り先が副画面なら主画面の Commands と競合しないので止めない。
             self._pc_gamepad_restore_after_command = True
             self.is_use_Pro_Controller.set(False)
             self.pc_gamepad_input_enabled.set(False)
@@ -11580,8 +11692,20 @@ class PokeControllerApp:
             self.start_top_button["state"] = "normal"
             self.simplecon_top_button["state"] = "normal"
 
+    def _pc_input_targets_companion(self):
+        """True while PC gamepad / keyboard input goes to the companion pane (副画面)."""
+        manual_input = getattr(self, "manual_input", None)
+        try:
+            return manual_input is not None and manual_input.target == MANUAL_INPUT_COMPANION
+        except Exception:
+            return False
+
     def _suspend_pc_gamepad_for_command(self):
         """Temporarily stop manual input while Commands owns the controller."""
+        if self._pc_input_targets_companion():
+            # 2026-11-18: the gamepad drives the companion pane, not this Command's
+            # Switch.  Switching back to 主画面 applies this stop (ManualInputTarget).
+            return
         self._pc_gamepad_restore_after_command = bool(
             self._pc_gamepad_restore_after_command
             or self.is_use_Pro_Controller.get())
@@ -11899,8 +12023,10 @@ class PokeControllerApp:
                             label, item.get("module", "不明"), item.get("error", "読込失敗")))
                 payload = (py_loader, py_classes, sample_loader, sample_classes,
                            mcu_loader, mcu_classes, "\n".join(loader_errors))
-            except Exception as error:
-                payload = (None, [], None, [], None, [], str(error))
+            except BaseException as error:
+                # 2026-11-07: SystemExit などで worker が黙って終わると「Loading...」のまま
+                # 再読込も再起動もできなくなったので、必ず完了処理（Load failed）まで進める。
+                payload = (None, [], None, [], None, [], "{}: {}".format(type(error).__name__, error))
             self._gui_action_queue.put(lambda data=payload: self._finish_load_commands_async(data))
 
         threading.Thread(target=worker, daemon=True, name="CommandLoader").start()
@@ -12198,15 +12324,37 @@ class PokeControllerApp:
         self.start_button["state"] = state
         self.start_top_button["state"] = state
 
+    def main_reload_only_modules(self, pane):
+        """副画面の実行中に読み直してよい主画面のモジュール。読み直せなければ空。"""
+        isolated = getattr(pane, "command_isolated", None)
+        loader = getattr(pane, "loader", None)
+        if not callable(isolated) or not isolated() or loader is None or not self._commands_loaded:
+            return []
+        selected = self.py_cb.get()
+        module = next((c.__module__ for c in self.py_classes if c.NAME == selected), None)
+        if not module or module in loader.shared_command_modules():
+            return []
+        return [module]
+
     def reloadCommands(self):
+        only_modules = None
         pending_dialog = getattr(self, "_command_run_dialog", None)
         if pending_dialog is not None:
             pending_dialog.activate()
             return
+        # Reload re-executes the main window's modules in place.  The companion
+        # pane runs private copies (PaneCommandLoader), so its running Command
+        # only blocks this when it still shares modules with the main window.
         pane = getattr(self, "companion_pane", None)
         if pane is not None and pane.command_running():
-            self.show_output("Analysis", text="副画面のCommandsを停止してからReloadしてください。")
-            return
+            check = getattr(pane, "main_reload_blocker", None)
+            blocker = check() if callable(check) else "副画面のCommandsを停止してからReloadしてください。"
+            if blocker:
+                # 共有部品は読み直さず、主画面で選択中の Command のファイルだけ読み直す（2026-11-22）
+                only_modules = self.main_reload_only_modules(pane)
+                if not only_modules:
+                    self.show_output("Analysis", text=blocker)
+                    return
         self._cancel_command_debug_pulse()
         self._state_value_cache.clear()
         if not self._commands_loaded:
@@ -12217,9 +12365,20 @@ class PokeControllerApp:
         oldval_py = self.py_cb.get()
         oldval_sample_py = self.sample_py_cb.get()
 
-        self.py_classes = self.py_loader.reload()
-        self.sample_py_classes = self.sample_py_loader.reload()
-        self.mcu_classes = self.mcu_loader.reload()
+        if only_modules:
+            self.py_classes = self.py_loader.reload_only(only_modules, self.py_classes)
+            if self.py_loader.errors:
+                detail = self.py_loader.errors[0]
+                self.show_output("Analysis", text=(
+                    "Reloadできませんでした（前のコードのままです）: {}: {}\n"
+                    "共有部品も読み直す必要があるときは、副画面を停止してからReloadしてください。"
+                ).format(detail.get("module"), detail.get("error")))
+                return
+            print("副画面の実行中のため、共有部品は読み直さず {} だけ読み直しました。".format(only_modules[0]))
+        else:
+            self.py_classes = self.py_loader.reload()
+            self.sample_py_classes = self.sample_py_loader.reload()
+            self.mcu_classes = self.mcu_loader.reload()
 
         self.py_tags = []
         for c in self.py_classes:
@@ -12260,6 +12419,14 @@ class PokeControllerApp:
         inline = getattr(self, "command_quick_run", None)
         if inline is not None:
             inline.refresh(force=True)
+        # The companion pane lists the main window's Commands but keeps its own
+        # loaded code until its 「この画面のCommandsを再読込」.
+        pane = getattr(self, "companion_pane", None)
+        if pane is not None:
+            try:
+                pane.refresh_commands()
+            except Exception:
+                self._logger.exception("Could not refresh the companion pane Command list")
 
     def applyFilterPy(self, event=None):
         if not self._commands_loaded:
@@ -12382,12 +12549,23 @@ class PokeControllerApp:
                 self.root.__dict__.pop("_pokecon_embedded_start_preview", None)
             self._command_start_preview_pending = False
 
+    def _reveal_pending_start_preview(self):
+        """2026-11-07: 開始画面の確認を待っている間の Start は、その画面を前に出す（以前は何もしなかった）。"""
+        host = getattr(getattr(self, "command_quick_run", None), "host", None)
+        reveal = getattr(host, "reveal_pending", None)
+        if callable(reveal):
+            try:
+                reveal()
+            except Exception:
+                pass
+
     def startPlay(self, *event, _fresh_start_request=None):
         pending_dialog = getattr(self, "_command_run_dialog", None)
         if pending_dialog is not None:
             pending_dialog.activate()
             return
         if getattr(self, "_command_start_preview_pending", False):
+            PokeControllerApp._reveal_pending_start_preview(self)
             return
         fresh_launch = getattr(self, "_command_debug_fresh_start_launch", None)
         if (getattr(self, "_command_debug_pulse_job", None) is not None
@@ -12466,6 +12644,7 @@ class PokeControllerApp:
             pending_dialog.activate()
             return
         if getattr(self, "_command_start_preview_pending", False):
+            PokeControllerApp._reveal_pending_start_preview(self)
             return
         if (getattr(self, "_command_debug_fresh_start_request", None) is not None
                 or getattr(self, "_command_debug_fresh_start_launch", None) is not None):
@@ -12654,6 +12833,8 @@ class PokeControllerApp:
         # control only now, never while a Stop request is still pending.
         if self._pc_gamepad_restore_after_command:
             self.root.after(100, self._restore_pc_gamepad_after_command)
+        # 録画の時間保持: Commands 停止のたびに古い録画フォルダーを削除する
+        self.root.after(2000, lambda: self._prune_old_recordings("command_stop"))
 
     def _drain_gui_actions(self):
         """Run worker callbacks on Tk's thread in small bounded batches."""
@@ -12698,7 +12879,7 @@ class PokeControllerApp:
         else:
             with merge_lock:
                 merging = bool(getattr(self, "_command_monitor_merge_active", 0))
-        operation_thread = getattr(self, "_operation_finalize_thread", None)
+        operation_finalizing = _operation_finalize_alive(self)
         rotation_thread = getattr(
             self, "_youtube_recording_rotation_thread", None)
         rotation_alive = getattr(rotation_thread, "is_alive", None)
@@ -12752,10 +12933,15 @@ class PokeControllerApp:
                     or auxiliary_recording_work
                     or getattr(self.operation_recorder, "is_finalizing", False)
                     or writer_alive(self.operation_recorder)
-                    or (operation_thread is not None and operation_thread.is_alive()))
+                    or operation_finalizing)
 
     def exit(self):
-        """Avoid destroying the window while the background MP4 encoder runs."""
+        """Avoid destroying the window while the background MP4 encoder runs.
+
+        The Claude Code bridge stays on through the exit / restart confirmations
+        below so they can be read and answered with /dialogs; _exit_now stops
+        it once closing is certain.
+        """
         clips = getattr(self, "event_clip_window", None)
         if clips is not None and clips.worker is not None and clips.worker.is_alive():
             clips.cancel.set()
@@ -12917,6 +13103,19 @@ class PokeControllerApp:
                         return
                 except tk.TclError:
                     pass
+            # Exit is certain: stop the Claude Code bridge now, while Serial is
+            # still open so its held inputs are released, and stop watching for
+            # enable requests.
+            bridge = getattr(self, "external_bridge", None)
+            if bridge is not None and bridge.enabled:
+                bridge.disable("exit")
+            poll_id = getattr(self, "_external_bridge_request_poll_id", None)
+            if poll_id is not None:
+                self._external_bridge_request_poll_id = None
+                try:
+                    self.root.after_cancel(poll_id)
+                except tk.TclError:
+                    pass
             # Revoke permission and stop the actual class-level controller
             # loop only after exit is confirmed.
             self.pc_gamepad_input_enabled.set(False)
@@ -12946,7 +13145,7 @@ class PokeControllerApp:
             self.settings.fps.set(self.fps.get())
             self.settings.show_size.set(self.show_size.get())
             if getattr(self, "preview_sizing", None) is not None:
-                self.settings.preview_auto_fit = self.preview_sizing.enabled.get()
+                self.settings.preview_auto_follow = self.preview_sizing.enabled.get()
             self.settings.last_active_preview_full_fps = \
                 self.last_active_preview_full_fps.get()
             self.settings.resource_control_enabled = \
@@ -13043,6 +13242,8 @@ class PokeControllerApp:
             self.settings.record_minimum_duration = self.record_minimum_duration.get()
             self.settings.record_min_free_gb = self.record_min_free_gb.get()
             self.settings.record_max_disk_usage_percent = self.record_max_disk_usage_percent.get()
+            self.settings.tool_drive_warn_free_gb = self._tool_drive_warn_threshold()
+            self.settings.record_retention_hours = self.record_retention_hours.get()
             self.settings.record_variable_command = self.record_variable_command.get()
             self.settings.record_variable_name = self.record_variable_name.get()
             self.settings.record_variable_start = self.record_variable_start.get()
@@ -17011,8 +17212,9 @@ class PokeControllerApp:
         session_dir = str(getattr(recorder, "session_dir", "") or "")
         output_path = session_dir if getattr(recorder, "active", False) \
             and session_dir else self._effective_record_output_dir()
+        # 2026-11-21 ユーザー: 記録の開始・継続は記録ファイルを置くドライブだけを調べる。
+        # PokeCon のあるドライブは _check_tool_drive_space が知らせるだけ（止めない）。
         paths = (
-            ("ツール", os.path.dirname(os.path.abspath(__file__))),
             ("録画保存先", output_path),
         )
         normalized = tuple(
@@ -17046,8 +17248,8 @@ class PokeControllerApp:
         session = getattr(self, "operation_capture_session", None)
         session_dir = str(getattr(session, "session_dir", "") or "")
         output_path = session_dir or self._operation_output_root()
+        # 2026-11-21 ユーザー: 記録ファイルを置くドライブだけを調べる（PokeCon のドライブは警告だけ）。
         paths = (
-            ("ツール", os.path.dirname(os.path.abspath(__file__))),
             ("操作記録保存先", output_path),
         )
         normalized = tuple(
@@ -17070,6 +17272,103 @@ class PokeControllerApp:
             "key": ("operation", normalized, round(minimum, 6),
                     round(maximum, 6), generation, session_token),
         }
+
+    # ------------------------------------- PokeCon のドライブの空きの警告（2026-11-21）
+    # ユーザー: 「PokeCon のあるドライブの容量が少なく（デフォルト10GB）なったら自動でポップアップで
+    # 警告を出す（ただしコマンド停止や映像は継続させて影響はないこと）」。
+    # 容量は別スレッドで測り、結果だけ Tk のスレッドへ返す。ポップアップは grab しない（非モーダル）。
+    TOOL_DRIVE_FIRST_CHECK_MS = 15000
+    TOOL_DRIVE_CHECK_MS = 60000
+
+    def _tool_drive_warn_threshold(self):
+        try:
+            return max(0.0, float(self.tool_drive_warn_free_gb.get()))
+        except (AttributeError, tk.TclError, TypeError, ValueError):
+            return DEFAULT_TOOL_DRIVE_WARN_FREE_GB
+
+    def _check_tool_drive_space(self):
+        """Measure the PokeCon drive on a worker; the popup (if any) is shown on Tk's thread."""
+        try:
+            self.root.after(self.TOOL_DRIVE_CHECK_MS, self._check_tool_drive_space)
+        except (AttributeError, tk.TclError):
+            return False      # the window is gone
+        threshold = self._tool_drive_warn_threshold()
+        if threshold <= 0:
+            self._tool_drive_notifier.update(0.0, 0.0)   # off: forget an earlier warning
+            return False
+        path = os.path.dirname(os.path.abspath(__file__))
+        gui_queue = self._gui_action_queue
+
+        def work():
+            try:
+                info = drive_free_space(path)
+            except (OSError, ValueError) as error:
+                logger = getattr(self, "_logger", None)
+                if logger is not None:
+                    logger.debug("PokeCon drive space check failed: %s", error)
+                return
+            gui_queue.put(lambda: self._tool_drive_space_checked(info, threshold))
+        threading.Thread(target=work, daemon=True, name="ToolDriveSpace").start()
+        return True
+
+    def _tool_drive_space_checked(self, info, threshold):
+        """Tk thread: warn once per drop below the threshold; never stops Commands or video."""
+        if self._tool_drive_notifier.update(info.get("free_gb", 0.0), threshold):
+            self._show_tool_drive_warning(info, threshold)
+            return True
+        window = getattr(self, "_tool_drive_warning_window", None)
+        if window is not None and self._tool_drive_notifier.warned:
+            self._show_tool_drive_warning(info, threshold, lift=False)   # keep the open popup current
+        return False
+
+    @staticmethod
+    def _tool_drive_warning_message(info, threshold):
+        return ("PokeCon があるドライブ（{drive}）の空きが {free:.1f} GB になりました"
+                "（警告: {threshold:g} GB 未満 / 使用率 {used:.1f}%）。\n\n"
+                "このまま減ると、ログや設定が保存できなくなったり、Windows が不安定になったりする"
+                "おそれがあります。不要なファイルを消すなどして空きを増やしてください。\n\n"
+                "Commands・映像・録画・操作記録はそのまま続けています（止めていません）。\n"
+                "警告の目安は Recording タブの「PokeConのドライブの警告」で変えられます（0 で無効）。").format(
+                    drive=info.get("drive", ""), free=float(info.get("free_gb", 0.0)),
+                    threshold=float(threshold), used=float(info.get("used_percent", 0.0)))
+
+    def _show_tool_drive_warning(self, info, threshold, lift=True):
+        text = PokeControllerApp._tool_drive_warning_message(info, threshold)
+        window = getattr(self, "_tool_drive_warning_window", None)
+        label = getattr(self, "_tool_drive_warning_text", None)
+        try:
+            if window is not None and window.winfo_exists() and label is not None:
+                label.configure(text=text)
+                if lift:
+                    window.deiconify()
+                    window.lift()
+                return window
+        except tk.TclError:
+            pass
+        logger = getattr(self, "_logger", None)
+        if logger is not None:
+            logger.warning("PokeCon drive is low on space: %s %.1f GB free",
+                           info.get("drive", ""), float(info.get("free_gb", 0.0)))
+        window = tk.Toplevel(self.root)
+        window.title("PokeCon のドライブの空き容量が少なくなっています")
+        window.resizable(False, False)
+        label = ttk.Label(window, text=text, wraplength=460, justify="left")
+        label.pack(padx=14, pady=(14, 8), anchor="w")
+
+        def close():
+            self._tool_drive_warning_window = None
+            self._tool_drive_warning_text = None
+            try:
+                window.destroy()
+            except tk.TclError:
+                pass
+        ttk.Button(window, text="OK", command=close).pack(pady=(0, 12))
+        window.protocol("WM_DELETE_WINDOW", close)
+        # Non-modal on purpose: no grab_set()/wait_window(), so Commands, the preview and
+        # manual input keep running while it is open.
+        self._tool_drive_warning_window = window
+        self._tool_drive_warning_text = label
+        return window
 
     def _disk_probe_context_active(self, kind):
         if kind == "operation":
@@ -17740,6 +18039,15 @@ class PokeControllerApp:
             self.operation_recorder.session_dir,
             started=getattr(self.operation_recorder, "started_at", None))
         self._operation_input_accepting = True
+        # 2026-11-18: 主画面の操作記録を開始・再開したら、PC操作の送り先も主画面にする
+        # （送り先が副画面のままだと、この記録に入力が入らない）。
+        manual_input = getattr(self, "manual_input", None)
+        if manual_input is not None:
+            manual_input.set_target(MANUAL_INPUT_MAIN)
+            # 2026-11-21: 区間の開始時の送り先も記録に残す（2本の記録を並べて読むため）
+            note = getattr(manual_input, "note_segment_started", None)
+            if callable(note):
+                note(session)
         self.is_use_Pro_Controller.set(True)
         self.mode_change_Pro_Controller()
         self._update_operation_capture_ui()
@@ -17760,10 +18068,8 @@ class PokeControllerApp:
         return bool(getattr(command, "isRunning", False))
 
     def start_operation_capture(self):
-        if (self._operation_finalize_thread is not None
-                and self._operation_finalize_thread.is_alive()):
-            tkmsg.showinfo("操作記録", "前の録画を結合中です。完了後に新しい記録を開始してください。")
-            return
+        # 2026-11-07 ユーザー: 小分けの記録を続けて作れるよう、前の記録の結合中でも新しい記録を始めてよい。
+        # 結合は別プロセス（idle 優先度）で動くので、新しい記録の 60fps の録画・表示から CPU を取らない。
         if self.operation_capture_session is not None:
             tkmsg.showinfo("操作記録", "現在のセッションを再開または完了してください。")
             return
@@ -17884,9 +18190,13 @@ class PokeControllerApp:
         self.refresh_operation_sessions()
         return True
 
-    def _show_operation_pause_dialog(self, resume=False):
-        path = self._operation_latest_pause_image
-        if not path and self.operation_capture_session is not None:
+    def _show_operation_pause_dialog(self, resume=False, path=None):
+        # ``path``: 2026-11-18 副画面の操作記録の再開でも同じ確認画面を使う
+        # （その場合は主画面の記録の画像へ置き換えない）。
+        own_session = path is None
+        if own_session:
+            path = self._operation_latest_pause_image
+        if own_session and not path and self.operation_capture_session is not None:
             images = self.operation_capture_session.manifest.get("pause_images", [])
             path = images[-1].get("path", "") if images else ""
         if not path or not os.path.isfile(path):
@@ -17954,14 +18264,16 @@ class PokeControllerApp:
             tkmsg.showerror("操作記録", str(error), parent=self.root)
             self._update_operation_capture_ui()
 
-    def complete_operation_capture(self):
+    def complete_operation_capture(self, ask=True):
+        # ``ask``: 2026-11-21 ［両方完了・結合］は確認を1回にまとめるので、ここでは聞かない。
         session = self.operation_capture_session
         if session is None:
-            tkmsg.showinfo("操作記録", "完了する操作セッションがありません。")
+            if ask:
+                tkmsg.showinfo("操作記録", "完了する操作セッションがありません。")
             return
         if session.active and not self.pause_operation_capture(quiet=True):
             return
-        if not tkmsg.askyesno(
+        if ask and not tkmsg.askyesno(
                 "操作記録を完了", "入力記録と全録画区間を順番に結合します。\n"
                 "完了後はDevStudioで編集できます。続行しますか？", parent=self.root):
             return
@@ -17972,7 +18284,8 @@ class PokeControllerApp:
             return
         session_dir = session.session_dir
         self.operation_capture_last_session.set(session_dir)
-        self.operation_capture_status.set("◐ 結合中：PokeConはそのまま操作できます。")
+        self.operation_capture_status.set(
+            "◐ 結合中：PokeConはそのまま操作でき、次の記録も開始できます。")
         self.operation_capture_status_label.configure(fg="#1565c0")
         self.ser.end_manual_override()
         self.operation_capture_session = None
@@ -17981,18 +18294,25 @@ class PokeControllerApp:
 
         def finalize():
             try:
+                # The last segment's AVI/WAV are closed by the recorder's
+                # background finalizer; merge only after it has released them.
                 while self.operation_recorder.is_finalizing:
                     time.sleep(0.1)
-                outputs = finalize_operation_session(session_dir)
+                outputs = finalize_operation_session_isolated(session_dir)
                 self._gui_action_queue.put(
                     lambda: self._operation_finalize_finished(session_dir, outputs, None))
             except Exception as error:
                 self._gui_action_queue.put(
                     lambda message=str(error): self._operation_finalize_finished(
                         session_dir, None, message))
-        self._operation_finalize_thread = threading.Thread(
-            target=finalize, daemon=True, name="OperationCaptureFinalize")
-        self._operation_finalize_thread.start()
+        self._start_operation_finalize_job(session_dir, finalize, "OperationCaptureFinalize")
+
+    def _start_operation_finalize_job(self, session_dir, target, name):
+        thread = threading.Thread(target=target, daemon=True, name=name)
+        self._operation_finalize_thread = thread
+        self._operation_finalize_jobs[os.path.abspath(session_dir)] = thread
+        thread.start()
+        return thread
 
     def discard_operation_capture(self):
         """Forget a paused mistaken capture and remove it after encoders exit."""
@@ -18117,6 +18437,12 @@ class PokeControllerApp:
         self.refresh_operation_sessions()
 
     def _operation_finalize_finished(self, session_dir, outputs, error):
+        jobs = getattr(self, "_operation_finalize_jobs", None)
+        if jobs is not None:
+            jobs.pop(os.path.abspath(session_dir), None)
+        # A newer capture may be recording now: report the older merge in
+        # Output without overwriting the live capture's status or selection.
+        capturing = getattr(self, "operation_capture_session", None) is not None
         if error:
             try:
                 manifest = OperationCaptureSession(
@@ -18125,15 +18451,18 @@ class PokeControllerApp:
                 manifest.close()
             except Exception:
                 pass
-            self.operation_capture_status.set("結合エラー：" + error)
-            self.operation_capture_status_label.configure(fg="#c62828")
-            tkmsg.showerror("操作記録の結合", error, parent=self.root)
+            self.show_output("Analysis", text="操作記録の結合エラー: " + session_dir + "\n" + error)
+            if not capturing:
+                self.operation_capture_status.set("結合エラー：" + error)
+                self.operation_capture_status_label.configure(fg="#c62828")
+                tkmsg.showerror("操作記録の結合", error, parent=self.root)
         else:
-            self.operation_capture_status.set(
-                "✓ 完了：入力・1280x720映像・操作情報付き映像を保存しました。DevStudioで開けます。")
-            self.operation_capture_status_label.configure(fg="#1b5e20")
+            if not capturing:
+                self.operation_capture_status.set(
+                    "✓ 完了：入力・1280x720映像・操作情報付き映像を保存しました。DevStudioで開けます。")
+                self.operation_capture_status_label.configure(fg="#1b5e20")
             self.show_output("Analysis", text="操作記録を結合しました: " + session_dir)
-        self.refresh_operation_sessions(select_path=session_dir)
+        self.refresh_operation_sessions(select_path=None if capturing else session_dir)
         self._sync_operation_capture_to_active_input_set()
 
     def _record_operation_input(self, message, occurred, source="pc_gamepad"):
@@ -18142,6 +18471,21 @@ class PokeControllerApp:
         # Keyboard shortcuts must never be mixed into either recording.
         if not operation_input_source_is_recordable(source):
             return
+        if str(source or "pc_gamepad").strip().lower() == "pc_gamepad":
+            # 2026-11-18: the PC gamepad may drive 主画面 or 副画面.  Record a
+            # packet only where it was actually sent (ManualInputRouter), and
+            # never a packet that was dropped (pane busy / not connected).
+            manual_input = getattr(self, "manual_input", None)
+            if manual_input is not None:
+                delivered = manual_input.router.last_delivery
+                if delivered is None:
+                    return
+                if delivered == MANUAL_INPUT_COMPANION:
+                    pane = getattr(self, "companion_pane", None)
+                    record = getattr(pane, "record_operation_input", None)
+                    if callable(record):
+                        record(message, occurred)
+                    return
         session = self.operation_capture_session
         if (self._operation_input_accepting and session is not None
                 and session.active):
@@ -18246,7 +18590,7 @@ class PokeControllerApp:
                     summary["segments"], summary["input_count"],
                     summary["active_duration"])
             self.operation_capture_counts.set(self._operation_last_counts)
-        elif not (self._operation_finalize_thread and self._operation_finalize_thread.is_alive()):
+        elif not _operation_finalize_alive(self):
             self.operation_capture_counts.set(self._operation_last_counts)
 
     def refresh_operation_sessions(self, select_path=None):
@@ -18344,17 +18688,19 @@ class PokeControllerApp:
 
     def retry_selected_operation_finalize(self):
         """Retry an interrupted/failed merge from its retained raw segments."""
-        running = (self._operation_finalize_thread is not None
-                   and self._operation_finalize_thread.is_alive())
-        if running or self.operation_recorder.is_finalizing:
-            tkmsg.showinfo(
-                "操作記録を再結合", "別の操作記録を結合中です。完了後に再実行してください。",
-                parent=self.root)
-            return False
         path = self._selected_operation_session_path()
         if not path or not os.path.isfile(os.path.join(path, "session.json")):
             tkmsg.showinfo(
                 "操作記録を再結合", "保存済み操作セッションを一覧から選択してください。",
+                parent=self.root)
+            return False
+        # Only the same session cannot be merged twice at once.  Other merges
+        # and a live capture may run alongside (2026-11-07).
+        current = getattr(self, "operation_capture_session", None)
+        if (_operation_finalize_alive(self, path)
+                or (current is not None and os.path.abspath(current.session_dir) == os.path.abspath(path))):
+            tkmsg.showinfo(
+                "操作記録を再結合", "この操作記録は結合中または記録中です。完了後に再実行してください。",
                 parent=self.root)
             return False
         try:
@@ -18395,16 +18741,14 @@ class PokeControllerApp:
 
         def finalize():
             try:
-                outputs = finalize_operation_session(path)
+                outputs = finalize_operation_session_isolated(path)
                 self._gui_action_queue.put(
                     lambda: self._operation_finalize_finished(path, outputs, None))
             except Exception as error:
                 self._gui_action_queue.put(
                     lambda message=str(error): self._operation_finalize_finished(
                         path, None, message))
-        self._operation_finalize_thread = threading.Thread(
-            target=finalize, daemon=True, name="OperationCaptureRefinalize")
-        self._operation_finalize_thread.start()
+        self._start_operation_finalize_job(path, finalize, "OperationCaptureRefinalize")
         return True
 
     def restore_paused_operation_capture(self):
@@ -18926,7 +19270,7 @@ class PokeControllerApp:
             frame, from_=1, to=100, increment=1,
             textvariable=self.record_max_disk_usage_percent, width=6).grid(
                 column=3, row=3, padx=2, pady=5, sticky="w")
-        ttk.Label(frame, text="%（ツール・録画保存先ドライブ）").grid(
+        ttk.Label(frame, text="%（録画・操作記録の保存先ドライブ）").grid(
             column=4, columnspan=3, row=3, padx=2, pady=5, sticky="w")
         ttk.Label(
             frame,
@@ -18935,6 +19279,32 @@ class PokeControllerApp:
             foreground="#555555").grid(
                 column=0, columnspan=7, row=4, padx=6, pady=(0, 6),
                 sticky="w")
+        # 録画の時間保持（RecordingRetention）: 起動時と Commands 停止時に古い録画フォルダーを削除する
+        ttk.Label(frame, text="古い録画を自動削除: 直近").grid(
+            column=0, row=5, padx=(6, 2), pady=5, sticky="w")
+        ttk.Spinbox(
+            frame, from_=0, to=720, increment=0.5,
+            textvariable=self.record_retention_hours, width=7).grid(
+                column=1, row=5, padx=2, pady=5, sticky="w")
+        ttk.Label(
+            frame,
+            text=("時間より古い録画フォルダー（保護済みの結合録画も）を起動時とCommands停止時に削除します。"
+                  "0 で無効。録画中・確定中・結合中・YouTubeアップロード待ちは残します。"),
+            wraplength=520, foreground="#555555").grid(
+                column=2, columnspan=5, row=5, padx=2, pady=5, sticky="w")
+        # 2026-11-21 ユーザー: PokeCon のあるドライブは記録の開始判定に使わず、空きが少なく
+        # なったらポップアップで知らせるだけ（Commands・映像・録画は止めない）。
+        ttk.Label(frame, text="PokeConのドライブの警告: 空き").grid(
+            column=0, row=6, padx=(6, 2), pady=5, sticky="w")
+        ttk.Spinbox(
+            frame, from_=0, to=10000, increment=1,
+            textvariable=self.tool_drive_warn_free_gb, width=7).grid(
+                column=1, row=6, padx=2, pady=5, sticky="w")
+        ttk.Label(
+            frame,
+            text=("GB 未満でポップアップを出します（Commands・映像・録画は止めません）。0 で無効。"),
+            wraplength=520, foreground="#555555").grid(
+                column=2, columnspan=5, row=6, padx=2, pady=5, sticky="w")
         frame.columnconfigure(3, weight=1)
 
     def _youtube_channel_store_path(self):
@@ -26401,8 +26771,7 @@ class PokeControllerApp:
 
     def toggle_recording(self):
         operation = getattr(self, "operation_capture_session", None)
-        operation_finalizing = (self._operation_finalize_thread is not None
-                                and self._operation_finalize_thread.is_alive())
+        operation_finalizing = _operation_finalize_alive(self)
         if (operation is not None
                 or (getattr(self, "operation_recorder", None) is not None
                     and self.operation_recorder.active)
@@ -28502,6 +28871,7 @@ class PokeControllerApp:
         self.settings.record_minimum_duration = self.record_minimum_duration.get()
         self.settings.record_min_free_gb = self.record_min_free_gb.get()
         self.settings.record_max_disk_usage_percent = self.record_max_disk_usage_percent.get()
+        self.settings.tool_drive_warn_free_gb = self._tool_drive_warn_threshold()
         self.settings.record_variable_command = self.record_variable_command.get()
         self.settings.record_variable_name = self.record_variable_name.get()
         self.settings.record_variable_start = self.record_variable_start.get()
@@ -29330,7 +29700,13 @@ class PokeControllerApp:
             self._command_debug_status("再起動を中断しました（接続変更または停止待機期限）", error=True, busy=False)
             return
         worker = getattr(getattr(self, "cur_command", None), "thread", None)
-        if (self._pokecon_studio_commands_busy() or (worker is not None and worker.is_alive())
+        # 2026-11-07: Commands が読み込み中・読み込み失敗（Start ボタンが「Loading...」「Load failed」）の間は
+        # 実行中の Command は無い。待ち続けると読み込みが止まった PokeCon を再起動で直せないので、待たない。
+        try:
+            loading_only = str(self.start_button.cget("text")) in ("Loading...", "Load failed")
+        except (AttributeError, tk.TclError):
+            loading_only = False
+        if ((self._pokecon_studio_commands_busy() and not loading_only) or (worker is not None and worker.is_alive())
                 or getattr(self, "_command_monitor_adjustment_protect_request", None) is not None
                 or getattr(self, "_command_debug_pulse_job", None) is not None):
             self.root.after(100, lambda: self._command_debug_restart_poll(request))
@@ -29350,7 +29726,16 @@ class PokeControllerApp:
     def _command_debug_restart_exit_watch(self, request):
         if getattr(self, "_command_debug_restart_request", None) is not request:
             return
-        if not getattr(self, "_preview_shutdown_mode", False):
+        # exit() returns early on purpose while it waits for the companion pane
+        # to close or the clip analysis to stop, and calls itself again; that is
+        # not a cancel.  Without this, a restart with the 2nd pane open became
+        # a plain exit (2026-11-03).
+        clips = getattr(self, "event_clip_window", None)
+        clip_worker = getattr(clips, "worker", None)
+        exit_deferred = (getattr(self, "_companion_exit_pending", False)
+                         or (clip_worker is not None and clip_worker.is_alive()
+                             and clips.cancel.is_set()))
+        if not getattr(self, "_preview_shutdown_mode", False) and not exit_deferred:
             self._restart_requested_snapshot = None
             self._command_debug_restart_request = None
             self._command_debug_status("再起動はキャンセルされました。自動起動しません", busy=False)
@@ -29440,6 +29825,8 @@ class PokeControllerApp:
                     if isinstance(old, TimedPulseJob):
                         old.cancel()
                         self._gui_action_queue.put(lambda job=old: self._command_debug_cancelled_before_send(job))
+                    elif isinstance(old, BridgeInputJob):
+                        old.cancel("superseded_by_manual_input")
                 except queue.Empty:
                     # The sender consumed it between Full and get_nowait.
                     continue
@@ -29449,6 +29836,12 @@ class PokeControllerApp:
         while True:
             version = pending_pulse if pending_pulse is not None else self._software_controller_queue.get()
             pending_pulse = None
+            if isinstance(version, BridgeInputJob):
+                try:
+                    version.run(self)
+                finally:
+                    self._software_controller_queue.task_done()
+                continue
             if isinstance(version, TimedPulseJob):
                 try:
                     self._execute_command_debug_pulse(version)
@@ -29462,7 +29855,7 @@ class PokeControllerApp:
                 while True:
                     try:
                         newer = self._software_controller_queue.get_nowait()
-                        if isinstance(newer, TimedPulseJob):
+                        if isinstance(newer, (TimedPulseJob, BridgeInputJob)):
                             pending_pulse = newer
                             break
                         version = newer
@@ -29519,6 +29912,223 @@ class PokeControllerApp:
                 message, time.monotonic(), source="software_controller")
         except Exception as error:
             self._logger.warning("Software Controller input recording failed: %s", error)
+
+
+    # ---- Claude Code external control bridge ------------------------------
+    def toggle_external_bridge(self, source="gui"):
+        """Manual Control checkbox (or the enable request file): start or stop the bridge."""
+        bridge = getattr(self, "external_bridge", None)
+        if bridge is None:
+            self.external_bridge_enabled.set(False)
+            return
+        if self.external_bridge_enabled.get():
+            try:
+                minutes = float(self.external_bridge_idle_minutes.get() or 0)
+            except (ValueError, tk.TclError):
+                minutes = EXTERNAL_BRIDGE_DEFAULT_IDLE_MINUTES
+            try:
+                bridge.enable(idle_minutes=minutes, source=source)
+            except Exception as error:
+                self._logger.warning("External control bridge could not start: %s", error)
+                self.external_bridge_enabled.set(False)
+                self.external_bridge_status.set("ブリッジ: 開始できません " + str(error))
+                return
+            self._schedule_external_bridge_watch()
+        else:
+            bridge.disable("checkbox_off")
+        self._refresh_external_bridge_status()
+
+    def _external_bridge_state_changed(self):
+        bridge = getattr(self, "external_bridge", None)
+        try:
+            if bridge is not None and not bridge.enabled and self.external_bridge_enabled.get():
+                self.external_bridge_enabled.set(False)
+            self._refresh_external_bridge_status()
+        except tk.TclError:
+            pass
+
+    def _refresh_external_bridge_status(self):
+        bridge = getattr(self, "external_bridge", None)
+        status = getattr(self, "external_bridge_status", None)
+        if status is None:
+            return
+        if bridge is None:
+            text = "ブリッジ: 未初期化"
+        elif bridge.enabled:
+            text = "ブリッジ: ON 127.0.0.1:{} / 要求{}件 / {}".format(
+                bridge.port, bridge.request_count, bridge.idle_text())
+        elif bridge.last_disable_reason:
+            text = "ブリッジ: OFF（{}）".format(bridge.last_disable_reason)
+        else:
+            text = "ブリッジ: OFF（起動時は常にOFF）"
+        try:
+            status.set(text)
+        except tk.TclError:
+            pass
+
+    def _schedule_external_bridge_watch(self):
+        if getattr(self, "_external_bridge_watch_id", None) is not None:
+            return
+
+        def watch():
+            self._external_bridge_watch_id = None
+            bridge = getattr(self, "external_bridge", None)
+            if bridge is None:
+                return
+            if bridge.enabled:
+                bridge.check_idle()
+            self._external_bridge_state_changed()
+            if bridge.enabled:
+                try:
+                    self._external_bridge_watch_id = self.root.after(2000, watch)
+                except tk.TclError:
+                    pass
+
+        self._external_bridge_watch_id = self.root.after(2000, watch)
+
+    def _schedule_external_bridge_request_poll(self):
+        """Watch for ``pokecon_ctl.py on`` (PokeCon_ブリッジON.bat) for as long as this PokeCon runs."""
+        if getattr(self, "_external_bridge_request_poll_id", None) is not None:
+            return
+        interval = int(EXTERNAL_BRIDGE_REQUEST_POLL_SECONDS * 1000)
+
+        def poll():
+            self._external_bridge_request_poll_id = None
+            bridge = getattr(self, "external_bridge", None)
+            if bridge is None:
+                return
+            try:
+                request = bridge.poll_enable_request()
+            except Exception as error:
+                self._logger.warning("External control bridge enable request could not be read: %s", error)
+                request = None
+            if request is not None:
+                self._apply_external_bridge_request(request)
+            try:
+                self._external_bridge_request_poll_id = self.root.after(interval, poll)
+            except tk.TclError:
+                pass
+
+        self._external_bridge_request_poll_id = self.root.after(interval, poll)
+
+    def _apply_external_bridge_request(self, request):
+        """Honour an enable request through the same path as the checkbox."""
+        bridge = getattr(self, "external_bridge", None)
+        if bridge is None:
+            return
+        minutes = request.get("idle_minutes")
+        if minutes is not None:
+            try:
+                self.external_bridge_idle_minutes.set("{:g}".format(float(minutes)))
+            except (TypeError, ValueError, tk.TclError):
+                pass
+        if bridge.enabled:
+            # Already on: apply the requested auto-off (e.g. --idle-minutes 0 from
+            # PokeCon_ブリッジON.bat) to the running bridge and reset its timer.
+            if minutes is not None:
+                try:
+                    bridge.idle_seconds = max(0.0, float(minutes)) * 60.0
+                except (TypeError, ValueError):
+                    pass
+            bridge.touch()
+            self._refresh_external_bridge_status()
+            return
+        self.external_bridge_enabled.set(True)
+        self.toggle_external_bridge(source="request_file")
+        if bridge.enabled:
+            self._logger.info("External control bridge turned on by pokecon_ctl.py on (127.0.0.1:%s)", bridge.port)
+
+    # ---- 録画の時間保持（古い録画フォルダーの自動削除） ------------------------
+    def _recording_retention_snapshot(self):
+        """Call on the Tk thread: the retention window plus every folder that must survive it."""
+        try:
+            hours = float(self.record_retention_hours.get())
+        except (ValueError, tk.TclError):
+            hours = RecordingRetention.DEFAULT_RETENTION_HOURS
+        try:
+            output_dir = self.record_output_dir.get().strip() or "Recordings"
+        except tk.TclError:
+            output_dir = "Recordings"
+        excluded = {}
+
+        def protect(path, reason):
+            if path:
+                excluded[RecordingRetention.normalize_path(path)] = reason
+
+        recorder = getattr(self, "recorder", None)
+        if recorder is not None:
+            finalizing = getattr(recorder, "is_finalizing", None)
+            try:
+                busy = bool(getattr(recorder, "active", False) or (callable(finalizing) and finalizing()))
+            except Exception:
+                busy = True
+            if busy:
+                protect(getattr(recorder, "session_dir", ""), "recording_active")
+        pane = getattr(self, "companion_pane", None)
+        pane_recorder = getattr(pane, "recorder", None)
+        if pane_recorder is not None and getattr(pane_recorder, "active", False):
+            protect(getattr(pane_recorder, "session_dir", ""), "companion_recording_active")
+        worker = getattr(getattr(self, "cur_command", None), "thread", None)
+        running = worker is not None and worker.is_alive()
+        current_session = str(getattr(self, "_command_monitor_session_id", "") or "")
+        for chunk in list(getattr(self, "_command_monitor_chunks", []) or []):
+            if not isinstance(chunk, dict):
+                continue
+            path = chunk.get("session_dir")
+            if chunk.get("merge_pending") or chunk.get("delete_pending") or chunk.get("youtube_roll_pending"):
+                protect(path, "merge_or_delete_pending")
+            elif running and current_session and str(chunk.get("command_session_id", "")) == current_session:
+                protect(path, "current_command_session")
+        current_chunk = getattr(self, "_command_monitor_current_chunk", None)
+        if isinstance(current_chunk, dict):
+            protect(current_chunk.get("session_dir"), "current_chunk")
+        try:
+            excluded.update(RecordingRetention.pending_upload_dirs(self._youtube_upload_queue_dir()))
+        except Exception:
+            pass
+        return {"keep_hours": hours, "output_dirs": [output_dir], "excluded": excluded}
+
+    def _set_recording_retention_hours(self, hours):
+        """Call on the Tk thread (bridge /recordings/retention): update the Spinbox and settings.ini."""
+        hours = max(0.0, float(hours))
+        self.record_retention_hours.set(hours)
+        try:
+            self.settings.record_retention_hours = hours
+            self.settings.save()
+        except Exception as error:
+            self._logger.warning("Recording retention could not be saved: %s", error)
+        return hours
+
+    def _prune_old_recordings(self, reason, dry_run=False, on_done=None):
+        """Delete session folders older than the retention window on a worker; report to Output#2."""
+        try:
+            snapshot = self._recording_retention_snapshot()
+        except Exception as error:
+            self._logger.warning("Recording retention snapshot failed: %s", error)
+            return None
+        if snapshot["keep_hours"] <= 0:
+            return None
+
+        def work():
+            try:
+                plan = RecordingRetention.scan_recordings(
+                    snapshot["output_dirs"], snapshot["keep_hours"], excluded=snapshot["excluded"])
+                result = RecordingRetention.prune_recordings(plan, dry_run=dry_run)
+                text = RecordingRetention.describe(result, reason)
+                if result["deleted"] or result["errors"]:
+                    self.show_output("Analysis", text=text)
+                self._logger.info(text)
+            except Exception as error:
+                self._logger.warning("Recording retention failed: %s", error)
+                result = None
+            if on_done is not None:
+                try:
+                    on_done(result)
+                except Exception:
+                    pass
+
+        threading.Thread(target=work, daemon=True, name="RecordingRetention").start()
+        return True
 
 
 # ToolTipのクラスは以下のサイトを参考に作成
@@ -29591,6 +30201,10 @@ class StdoutRedirector(object):
 
     def write(self, string):
         if not string:
+            return
+        # 2026-11-18: 副画面の Command（とその Stop）から出た print は副画面のログ欄へ送り、
+        # 主画面の Output に混ぜない（PaneLogRouting.py）。
+        if route_pane_stdout(string):
             return
         # Commands run on worker threads. Never enter Tcl/Tk from those
         # threads; collect output and let the Tk timer insert one batch.

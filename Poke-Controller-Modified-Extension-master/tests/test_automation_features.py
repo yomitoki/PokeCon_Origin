@@ -2155,7 +2155,8 @@ class ZaOutHotelZ16CaughtIconTests(unittest.TestCase):
             def ZA_ZL_ACTION(self, action):
                 self.zl_actions.append(action)
 
-            def ZA_battle_coCp_noloop(self, **kwargs):
+            def ZA_wz1_attack(self, **kwargs):
+                # ヤヤコマが出ていれば X（アイコン確認つき）、それ以外は A/B（ZaWildZone1AttackTests）
                 self.battle_calls.append(kwargs)
 
             def ZA_renda_button(self, **kwargs):
@@ -2267,7 +2268,8 @@ class ZaOutHotelZ17To22BlackRecoveryTests(unittest.TestCase):
                 "_1_story_out_hotel_z_after_reset_state",
                 "_1_story_out_hotel_z_kohuki_caught_state",
                 "_za_beedle_route", "_za_beedle_caught", "_za_capture_party_slot",
-                "_za_gift_loop_second_kohuki")],
+                "_za_gift_loop_second_kohuki", "_za_merip_icon_caught",
+                "_za_beedle_icon_caught")],
             type_ignores=[])),
             source_path, "exec"), namespace)
         helper = namespace[helper_name]
@@ -2277,7 +2279,8 @@ class ZaOutHotelZ17To22BlackRecoveryTests(unittest.TestCase):
                 "_1_story_out_hotel_z_after_reset_state",
                 "_1_story_out_hotel_z_kohuki_caught_state",
                 "_za_beedle_route", "_za_beedle_caught", "_za_capture_party_slot",
-                "_za_gift_loop_second_kohuki")}
+                "_za_gift_loop_second_kohuki", "_za_merip_icon_caught",
+                "_za_beedle_icon_caught")}
         return source_class, functions, helper
 
     def test_all_z17_to_z22_steps_use_black_comment_recovery(self):
@@ -2323,6 +2326,9 @@ class ZaOutHotelZ17To22BlackRecoveryTests(unittest.TestCase):
                 "_1_story_out_hotel_z_kohuki_caught_state"]
             _za_gift_loop_second_kohuki = helper.caught_helpers[
                 "_za_gift_loop_second_kohuki"]
+            _za_merip_icon_caught = helper.caught_helpers["_za_merip_icon_caught"]
+            _za_beedle_icon_caught = helper.caught_helpers["_za_beedle_icon_caught"]
+            _za_wrong_capture_goto_release = staticmethod(lambda stage, tag: None)
 
             def __init__(self, caught=()):
                 self.black_visible = True
@@ -2389,6 +2395,8 @@ class ZaOutHotelZ17To22BlackRecoveryTests(unittest.TestCase):
             _za_beedle_caught = helper.caught_helpers["_za_beedle_caught"]
             _za_capture_party_slot = helper.caught_helpers["_za_capture_party_slot"]
             _za_gift_loop_second_kohuki = helper.caught_helpers["_za_gift_loop_second_kohuki"]
+            _za_merip_icon_caught = helper.caught_helpers["_za_merip_icon_caught"]
+            _za_beedle_icon_caught = helper.caught_helpers["_za_beedle_icon_caught"]
 
             def __init__(self, gift_loop, caught, route="merip", debug_beedle=False,
                          second_kohuki=False):
@@ -2423,8 +2431,12 @@ class ZaOutHotelZ17To22BlackRecoveryTests(unittest.TestCase):
         self.assertEqual(Command(True, set(), second_kohuki=True)._za_capture_party_slot(), 6)
         beedle6 = {"POKEMON_ZA_BEEDLE_ICON_GET6"}
         self.assertTrue(merip_caught(Command(True, beedle6, route="beedle")))
-        self.assertFalse(merip_caught(Command(True, slot6, route="beedle")))
-        self.assertFalse(merip_caught(Command(True, beedle6)))
+        # おくりものループは5種そろえばよいので、ルートに依らずメリープ・ビードルのどちらでも捕獲済み
+        # （2026-11-13 ユーザー指定）
+        self.assertTrue(merip_caught(Command(True, slot6, route="beedle")))
+        self.assertTrue(merip_caught(Command(True, beedle6)))
+        # ストーリー（メリープルート）でビードルが入っても捕獲済みにしない（違うポケモン → 逃がす）
+        self.assertFalse(merip_caught(Command(False, {"POKEMON_ZA_BEEDLE_ICON_GET5"})))
         self.assertTrue(merip_caught(Command(
             False, {"POKEMON_ZA_BEEDLE_ICON_GET5"}, debug_beedle=True)))
         self.assertFalse(merip_caught(Command(False, {"POKEMON_ZA_BEEDLE_ICON_GET5"}, route="beedle")))
@@ -2445,6 +2457,9 @@ class ZaOutHotelZ17To22BlackRecoveryTests(unittest.TestCase):
                 "_1_story_out_hotel_z_kohuki_caught_state"]
             _za_gift_loop_second_kohuki = helper.caught_helpers[
                 "_za_gift_loop_second_kohuki"]
+            _za_merip_icon_caught = helper.caught_helpers["_za_merip_icon_caught"]
+            _za_beedle_icon_caught = helper.caught_helpers["_za_beedle_icon_caught"]
+            _za_wrong_capture_goto_release = staticmethod(lambda stage, tag: None)
 
             def __init__(self):
                 self.black_visible = True
@@ -2505,6 +2520,9 @@ class ZaPartyDeadRecoveryTests(unittest.TestCase):
         method_names = (
             "ZA_count_dead_party_icons",
             "_za_merip_caught",
+            "_za_merip_icon_caught",
+            "_za_beedle_icon_caught",
+            "_1_story_out_hotel_z_after_reset_state",
             "_za_capture_dead",
             "_1_story_out_hotel_z_17_18_target_caught",
             "_1_story_out_hotel_z_kohuki_caught_state",
@@ -2608,6 +2626,11 @@ class ZaPartyDeadRecoveryTests(unittest.TestCase):
             _za_gift_loop_second_kohuki = namespace["_za_gift_loop_second_kohuki"]
             recover = namespace[
                 "_1_story_out_hotel_z_17_18_dead_recovery"]
+            # リセット後の行き先は捕獲アイコンで決める（違うポケモンを捕まえた時は別テスト）
+            _1_story_out_hotel_z_after_reset_state = namespace[
+                "_1_story_out_hotel_z_after_reset_state"]
+            _za_wrong_capture_goto_release = staticmethod(lambda stage, tag: None)
+            _za_merip_caught = staticmethod(lambda: False)
 
             def __init__(self, dead_until=None, kohuki=False, field=True):
                 self.dead_until = dead_until
@@ -2729,10 +2752,21 @@ class ZaPartyDeadRecoveryTests(unittest.TestCase):
             ZA_count_dead_party_icons = namespace[
                 "ZA_count_dead_party_icons"]
             _za_merip_caught = namespace["_za_merip_caught"]
+            _za_merip_icon_caught = namespace["_za_merip_icon_caught"]
+            _za_beedle_icon_caught = namespace["_za_beedle_icon_caught"]
             _za_beedle_route = staticmethod(lambda: False)   # ビードルルートは別テスト
             _za_capture_dead = namespace["_za_capture_dead"]
+            _za_trace = staticmethod(lambda message: None)   # 捕獲の判断の記録（テストでは書かない）
             recover = namespace[
                 "_1_story_out_hotel_z_20_dead_recovery"]
+            # リセット後はコフキムシ捕獲済みなので Z_19（違うポケモンを捕まえた時は別テスト）
+            _1_story_out_hotel_z_after_reset_state = namespace[
+                "_1_story_out_hotel_z_after_reset_state"]
+            _1_story_out_hotel_z_kohuki_caught_state = namespace[
+                "_1_story_out_hotel_z_kohuki_caught_state"]
+            _za_gift_loop_second_kohuki = namespace["_za_gift_loop_second_kohuki"]
+            _za_wrong_capture_goto_release = staticmethod(lambda stage, tag: None)
+            _za_capture_party_slot = staticmethod(lambda: 5)
 
             def __init__(self, dead_count, mareep=False, lead=True):
                 slots = self.ZA_PARTY_DEAD_TARGETS
@@ -2746,6 +2780,8 @@ class ZaPartyDeadRecoveryTests(unittest.TestCase):
             def image_check(self, target):
                 if target == "POKEMON_ZA_MERIP_ICON_GET5":
                     return self.mareep
+                if target == "POKEMON_ZA_KOHUKI_ICON_GET4":
+                    return True   # メリープ探し中はコフキムシ捕獲済み
                 return target in self.dead
 
             def ZA_MOVE_SEE(self, action):
@@ -2844,7 +2880,10 @@ class ZaPartyDeadRecoveryTests(unittest.TestCase):
 
         class Caller:
             _za_merip_caught = namespace["_za_merip_caught"]
+            _za_merip_icon_caught = namespace["_za_merip_icon_caught"]
+            _za_beedle_icon_caught = namespace["_za_beedle_icon_caught"]
             _za_beedle_route = staticmethod(lambda: False)   # ビードルルートは別テスト
+            _za_wrong_capture_goto_release = staticmethod(lambda stage, tag: None)
 
             def __init__(self):
                 self._1_story_out_hotel_z_20_not_eyecheck_count = 9
@@ -2865,6 +2904,10 @@ class ZaPartyDeadRecoveryTests(unittest.TestCase):
             @staticmethod
             def _za_capture_getchance():
                 return False
+
+            # 捕獲の判断の記録（テストでは書かない）・相手の頭上の ♂/♀（ロックしていない）
+            _za_trace = staticmethod(lambda message: None)
+            _za_capture_target_locked = staticmethod(lambda: False)
 
             @staticmethod
             def image_check(target):
@@ -5847,7 +5890,12 @@ class ImageDetectionMonitorTests(unittest.TestCase):
 
             def ZA_story_Template_Comment_Out(self, **_kwargs):
                 self.comment_out_calls += 1
-                return self.image_check("POKEMON_ZA_TEXT_WHITE_COMMENT")
+                visible = self.image_check("POKEMON_ZA_TEXT_WHITE_COMMENT")
+                if visible:
+                    # 12/18 F153: エレベーター（GURI_120）は3択を選んだ時だけ 121 へ進むので、
+                    # 会話が出た時は3択を選んだ形にする（ほかの Step はこの値を見ない）
+                    self._za_comment_out_selected = "POKEMON_ZA_3_SELECT"
+                return visible
 
         for function_name in step_function_names:
             setattr(Command, function_name, namespace[function_name])
@@ -5958,7 +6006,8 @@ class ImageDetectionMonitorTests(unittest.TestCase):
                 "7_STORY_GURI_103": "7_STORY_GURI_104",
                 "7_STORY_GURI_107": "7_STORY_GURI_108",
                 "7_STORY_GURI_112": "7_STORY_GURI_113",
-                "7_STORY_GURI_120": "7_STORY_GURI_121",
+                # 12/18 F153: エレベーター（120）は会話が出ないまま時間切れでも 121 へ進めず、118 からやり直す
+                "7_STORY_GURI_120": "7_STORY_GURI_118",
                 "7_STORY_GURI_122": "7_STORY_GURI_123",
                 "7_STORY_GURI_128": "7_STORY_GURI_129",
             })
@@ -10355,6 +10404,10 @@ class ImageDetectionMonitorTests(unittest.TestCase):
             "ZA_mega_mode5_defeat_event_name_recovery_ready",
             "ZA_mega_mode5_indefinite_field_wait_update",
             "ZA_mega_mode5_begin_resume",
+            # 12/18 F153 v2 で足した補助関数（上の2つが呼ぶ）
+            "ZA_mega_mode5_defeat_candidate_visible",
+            "ZA_mega_mode5_defeat_retry_confirmed_in_latch",
+            "ZA_mega_mode5_stale_candidate_note",
         )
         source_helpers = {
             node.name: node for node in ast.walk(source_tree)
@@ -10678,6 +10731,21 @@ class ImageDetectionMonitorTests(unittest.TestCase):
             def ZA_mega_mode5_defeat_event_name_recovery_ready(self):
                 return namespace[
                     "ZA_mega_mode5_defeat_event_name_recovery_ready"](self)
+
+            def ZA_mega_mode5_defeat_candidate_visible(self):
+                # 12/18 F153 v2: 本体は今の画面の黒Comment／SELECT だけを返す（残った印は見ない）。
+                # この偽の画面では、今出ている物を defeat_candidate_picture で表す。
+                return self.defeat_candidate_picture
+
+            def ZA_mega_mode5_defeat_retry_confirmed_in_latch(self):
+                return namespace[
+                    "ZA_mega_mode5_defeat_retry_confirmed_in_latch"](self)
+
+            def ZA_mega_mode5_stale_candidate_note(
+                    self, key, detection, action):
+                return namespace[
+                    "ZA_mega_mode5_stale_candidate_note"](
+                        self, key, detection, action)
 
             def ZA_mega_mode5_last_name_no_hard_timeout(
                     self, eligible, hard_field_detected, blocked=False,
@@ -18258,7 +18326,7 @@ class ImageDetectionMonitorTests(unittest.TestCase):
             reentry._za_story_event_entry_recovery_started,
             {"OTHER_STEP": 2.0})
 
-    def test_za_absol_move17_waits_two_minutes_and_black_retries_move17(self):
+    def test_za_absol_move17_waits_five_minutes_and_black_retries_move17(self):
         source_path = os.path.join(
             SERIAL_CONTROLLER, "Commands", "PythonCommands", "ZA",
             "ZA_story", "ZA_story.py")
@@ -18282,7 +18350,7 @@ class ImageDetectionMonitorTests(unittest.TestCase):
         per_state_seconds = ast.literal_eval(assignments[
             "ZA_STORY_EVENT_ENTRY_RECOVERY_SECONDS_BY_STATE"])
         self.assertEqual(
-            per_state_seconds["2_STORY_ABSOL_MOVE17"], 120.0)
+            per_state_seconds["2_STORY_ABSOL_MOVE17"], 300.0)
 
         move18_return = functions["_2_story_absol_move18"].body[-1]
         self.assertIsInstance(move18_return, ast.Return)
@@ -18331,11 +18399,11 @@ class ImageDetectionMonitorTests(unittest.TestCase):
         self.assertEqual(command._ZA_story_event_entry_recovery_timeout(
             state, "2_STORY_ABSOL_MOVE14", state,
             "battle_before", timers), state)
-        now[0] = 119.9
+        now[0] = 299.9
         self.assertEqual(command._ZA_story_event_entry_recovery_timeout(
             state, "2_STORY_ABSOL_MOVE14", state,
             "battle_before", timers), state)
-        now[0] = 120.0
+        now[0] = 300.0
         self.assertEqual(command._ZA_story_event_entry_recovery_timeout(
             state, "2_STORY_ABSOL_MOVE14", state,
             "battle_before", timers), "2_STORY_ABSOL_MOVE14")
@@ -32464,7 +32532,8 @@ class PythonSourceSafetyTests(unittest.TestCase):
         for _ in range(9):
             self.assertEqual(
                 recover(missing), "5_STORY_KARASUBA_46_RECOVERY")
-        self.assertEqual(recover(missing), "5_STORY_KARASUBA_34")
+        # 11/19: 34 へ戻すと 37 が済んだ出来事を待ち続けるため、復帰を 34 相当からやり直す
+        self.assertEqual(recover(missing), "5_STORY_KARASUBA_46_RECOVERY")
         self.assertEqual(len(missing.moves), 10)
         self.assertEqual(missing.buttons, [])
         self.assertEqual(
@@ -33062,8 +33131,8 @@ class PythonSourceSafetyTests(unittest.TestCase):
             "7_STORY_GURI_117": "7_STORY_GURI_105",
             "7_STORY_GURI_119": "7_STORY_GURI_118",
             "7_STORY_GURI_120": "7_STORY_GURI_118",
-            "7_STORY_GURI_121": "7_STORY_GURI_118",
-            "7_STORY_GURI_122": "7_STORY_GURI_118",
+            # 11/27 F037（ユーザー指定）: エレベーターの後（121 の移動・122 の部屋）は暗転の戻しを使わず、
+            # 会話が出ない時の戻し（GURI_118）に任せるので表に入れない。
         })
         comment_skip_assignment = next(
             node for node in base_class.body
@@ -33243,16 +33312,25 @@ class PythonSourceSafetyTests(unittest.TestCase):
         self.assertEqual(field_after_four.Common_current_state, "COMMON_START")
         self.assertEqual(field_after_four.map_cursor_reset, 0)
 
-        # 終了会話StepのGURI_122で周辺暗転復旧が発生しても、前半の
-        # GURI_108ではなく、直前区間のgotoであるGURI_118へ戻す。
-        guri122_dark = Command(field_after_b=1)
+        # 11/27 F037（ユーザー指定）: エレベーターの後（121 の移動・122 の部屋）は暗転の戻しを使わない。
+        # 122 の部屋はもともと暗く、出来事の途中で B を押して 118 へ戻していた。暗くても B を押さず Step を続ける。
+        for after_elevator in ("7_STORY_GURI_121", "7_STORY_GURI_122"):
+            after_elevator_dark = Command(field_after_b=1)
+            self.assertEqual(
+                recovery_step(
+                    after_elevator_dark, after_elevator, after_elevator),
+                after_elevator)
+            self.assertEqual(after_elevator_dark.buttons, [])
+
+        # エレベーター（120）までは今までどおり、暗転したら B の後に GURI_118 へ戻す。
+        guri120_dark = Command(field_after_b=1)
         self.assertEqual(
             recovery_step(
-                guri122_dark,
-                "7_STORY_GURI_122", "7_STORY_GURI_122"),
+                guri120_dark,
+                "7_STORY_GURI_120", "7_STORY_GURI_120"),
             "7_STORY_GURI_118")
         self.assertEqual(
-            [button for button, _ in guri122_dark.buttons], [Button.B])
+            [button for button, _ in guri120_dark.buttons], [Button.B])
 
         # 30回でFIELDが戻らない場合は追加入力せず待ち、遅れて復帰した
         # FIELDを確認した時点で同じgotoへ戻る。
@@ -34511,6 +34589,8 @@ class PythonSourceSafetyTests(unittest.TestCase):
         }
         for function_name in (
                 "_za_merip_caught",
+                "_za_merip_icon_caught",
+                "_za_beedle_icon_caught",
                 "_1_story_out_hotel_z_20_lockon_recheck",
                 "_1_story_out_hotel_z_20"):
             exec(compile(
@@ -34521,7 +34601,10 @@ class PythonSourceSafetyTests(unittest.TestCase):
 
         class Command:
             _za_merip_caught = namespace["_za_merip_caught"]
+            _za_merip_icon_caught = namespace["_za_merip_icon_caught"]
+            _za_beedle_icon_caught = namespace["_za_beedle_icon_caught"]
             _za_beedle_route = staticmethod(lambda: False)   # ビードルルートは別テスト
+            _za_wrong_capture_goto_release = staticmethod(lambda stage, tag: None)
 
             def __init__(self, lockon_after=None, get_chance=False):
                 self._1_story_out_hotel_z_20_not_eyecheck_count = 0
@@ -34560,6 +34643,17 @@ class PythonSourceSafetyTests(unittest.TestCase):
             def ZA_ZL_ACTION(self, action):
                 self.zl_actions.append(action)
                 self.events.append(("zl", action))
+
+            # 捕獲の判断の記録（テストでは書かない）
+            def _za_trace(self, message):
+                return None
+
+            # 相手の頭上の ♂/♀（このテストではロックしていない＝投げた後は EVENT の道で戻る）
+            def _za_capture_target_locked(self):
+                return False
+
+            def _1_story_out_hotel_z_20_relock_pokemon(self):
+                return False
 
             def checkIfAlive(self):
                 return None
@@ -35224,6 +35318,12 @@ class PythonSourceSafetyTests(unittest.TestCase):
         class MainCommand:
             _5_story_current_state = "5_STORY_KARASUBA_72"
             STATE_5_STORY_FUNCTION = {}
+
+            # 12/18 F155: main_5_d_lank は先にオーダイル（1番目）が倒れたかを見る。
+            # このテストは倒れていない時（None）に黒い会話の戻しが動くことを見る
+            @staticmethod
+            def _5_story_karasuba_odairu_down_recovery(_state):
+                return None
 
             @staticmethod
             def _5_story_karasuba_69_95_black_comment_recovery(_state):
@@ -43694,6 +43794,163 @@ class StoryLastEventMarkerRecoveryTests(unittest.TestCase):
         self.assertNotIn(
             "BATTLE", command._za_story_event_marker_missing_counts)
 
+    def test_marker_fallback_restarts_battle_before_entry_timer(self):
+        # 12/18 F153 条件287・290: 出来事の印が無い時の戻し（LAST_16 → LAST_14_0）の後に
+        # 歩き直して LAST_16 へ着いた時、前に着いた時からの経過で時間切れにしない
+        # （12/18 23:06:39 主画面: 着いた直後に by=timeout で LAST_14_0 へ戻され、
+        # 出来事の会話が出たまま LAST_14_0 で止まった）。ほかの流れは変えない。
+        source_path, source_class = self._source_class()
+        function_names = {
+            "ZA_story_event_entry_recovery_step",
+            "_ZA_story_event_entry_recovery_timeout",
+            "_ZA_story_event_entry_resolve_recovery",
+            "_ZA_story_event_entry_unpack_recovery_setting",
+            "_ZA_story_event_entry_recovery_actions",
+            "ZA_story_Template_battle_before_renda_route",
+            "_ZA_story_battle_flow_state",
+            "_ZA_story_battle_flow_mark",
+            "_ZA_story_battle_flow_reset",
+        }
+        constant_names = {
+            "ZA_STORY_EVENT_ENTRY_RECOVERY_SECONDS",
+            "ZA_STORY_EVENT_ENTRY_RECOVERY_SECONDS_BY_STATE",
+            "ZA_STORY_BATTLE_BEFORE_RECOVERY_TARGETS",
+            "ZA_STORY_EVENT_ENTRY_RECOVERY_OVERRIDES",
+            "ZA_STORY_BATTLE_RETURN_RECOVERY_COUNT",
+            "ZA_STORY_WHITE_COMMENT_RECOVERY_TARGETS",
+            "ZA_STORY_EVENT_MARKER_NO_PROGRESS_SETS",
+        }
+        methods = [
+            node for node in source_class.body
+            if isinstance(node, ast.FunctionDef)
+            and node.name in function_names]
+        self.assertEqual({node.name for node in methods}, function_names)
+        constants = {
+            node.targets[0].id: ast.literal_eval(node.value)
+            for node in source_class.body
+            if isinstance(node, ast.Assign) and len(node.targets) == 1
+            and isinstance(node.targets[0], ast.Name)
+            and node.targets[0].id in constant_names}
+        self.assertEqual(set(constants), constant_names)
+        now = [0.0]
+        namespace = {
+            "time": types.SimpleNamespace(monotonic=lambda: now[0]),
+            "Button": types.SimpleNamespace(A="A", B="B"),
+            "Stick": types.SimpleNamespace(LEFT="LEFT"),
+            "Direction": lambda stick, angle: (stick, angle),
+            "print": lambda *_args, **_kwargs: None,
+        }
+        exec(compile(ast.fix_missing_locations(ast.Module(
+            body=methods, type_ignores=[])), source_path, "exec"), namespace)
+        attributes = {name: namespace[name] for name in function_names}
+        attributes.update(constants)
+        base = type("EventEntryRecoveryBase", (object,), attributes)
+        last14_0, last14, last15, last16, last17 = (
+            "8_STORY_STORY_LAST_14_0", "8_STORY_STORY_LAST_14",
+            "8_STORY_STORY_LAST_15", "8_STORY_STORY_LAST_16",
+            "8_STORY_STORY_LAST_17")
+
+        class Command(base):
+            def __init__(self):
+                self.traces = []
+                self._za_markerdir_marker_seen_POKEMON_ZA_EVENT_MARKER = True
+
+            def _za_trace(self, text):
+                self.traces.append(text)
+
+            @staticmethod
+            def _ZA_story_battle_before_safe_renda_once(**_kwargs):
+                # 印は見えているが、手すりに阻まれて出来事に入れない（フィールドのまま）
+                return "field", "POKEMON_ZA_NO_BATTLE_FIELD_HARD_CHECK"
+
+            def ZA_markerdir(self, markertype, *_args, **_kwargs):
+                if markertype == "EVENT":
+                    self._za_markerdir_marker_seen_POKEMON_ZA_EVENT_MARKER = True
+                    return True
+                return False
+
+            @staticmethod
+            def press(*_args, **_kwargs):
+                return None
+
+            @staticmethod
+            def image_check(_picture):
+                return False
+
+            def renda(self, noprg_ret, prg_ret, fallback):
+                return lambda: self.ZA_story_Template_battle_before_renda_route(
+                    noprg_ret=noprg_ret, prg_ret=prg_ret, green_check=0,
+                    event_marker_missing_sets=(
+                        self.ZA_STORY_EVENT_MARKER_NO_PROGRESS_SETS),
+                    event_marker_missing_fallback=fallback,
+                    event_marker_seen_resets_missing_sets=False)
+
+        def step(command, at, state, state_function):
+            now[0] = at
+            return command.ZA_story_event_entry_recovery_step(
+                state, {state: state_function})
+
+        def timed_out(command):
+            return any("by=timeout" in text for text in command.traces)
+
+        # 1. 12/18 23:03〜23:06 の流れ: 5組目（80秒）で印の戻し → ゲームを戻して歩き直し →
+        #    160秒に LAST_16 へ着き直す。着き直した時は数え直し、時間切れにしない。
+        command = Command()
+        last16_step = command.renda(last15, last17, last14_0)
+        at = 0.0
+        for _set in range(4):
+            self.assertEqual(step(command, at, last16, last16_step), last15)
+            self.assertEqual(step(command, at + 10.0, last15, lambda: last16), last16)
+            at += 20.0
+        self.assertEqual(step(command, at, last16, last16_step), last14_0)
+        self.assertNotIn(
+            last16, command._za_story_event_entry_recovery_started)
+        self.assertEqual(step(command, 100.0, last14_0, lambda: last14), last14)
+        self.assertEqual(step(command, 140.0, last14, lambda: last16), last16)
+        self.assertEqual(step(command, 160.0, last16, last16_step), last15)
+        self.assertFalse(timed_out(command))
+        self.assertEqual(
+            command._za_story_event_entry_recovery_started[last16], 160.0)
+
+        # 2. 失敗の流れ: 着いてから120秒入れない時は、これまでどおり時間切れで LAST_14_0 へ
+        command = Command()
+        self.assertEqual(step(command, 0.0, last16, lambda: last15), last15)
+        self.assertEqual(step(command, 119.0, last16, lambda: last15), last15)
+        self.assertFalse(timed_out(command))
+        self.assertEqual(step(command, 120.0, last16, lambda: last15), last14_0)
+        self.assertTrue(timed_out(command))
+
+        # 3. 成功: 出来事に入り戦闘が始まれば LAST_17 へ進み、数え始めを消す
+        command = Command()
+        self.assertEqual(step(command, 0.0, last16, lambda: last15), last15)
+        self.assertEqual(step(command, 30.0, last16, lambda: last17), last17)
+        self.assertNotIn(
+            last16, command._za_story_event_entry_recovery_started)
+
+        # 4. 同じ回に印の戻しと時間切れが重なった時は、これまでどおり時間切れを先にする
+        #    （時間切れの戻し先が印の戻し先と違う LAST_29: LAST_28 へゲームを戻す action 4）
+        command = Command()
+        last29 = command.renda(
+            "8_STORY_STORY_LAST_29", "8_STORY_STORY_LAST_30",
+            "8_STORY_STORY_LAST_26_0")
+        for at in (0.0, 30.0, 60.0, 90.0):
+            self.assertEqual(
+                step(command, at, "8_STORY_STORY_LAST_29", last29),
+                "8_STORY_STORY_LAST_29")
+        self.assertNotEqual(
+            step(command, 120.0, "8_STORY_STORY_LAST_29", last29),
+            "8_STORY_STORY_LAST_26_0")
+        self.assertTrue(any(
+            "to=8_STORY_STORY_LAST_28" in text and "by=timeout" in text
+            for text in command.traces))
+
+        # 5. 前の周回の知らせが残っていても、時間切れを止めない
+        command = Command()
+        self.assertEqual(step(command, 0.0, last16, lambda: last15), last15)
+        command._za_story_event_marker_fallback_fired = last14_0
+        self.assertEqual(step(command, 150.0, last16, lambda: last14_0), last14_0)
+        self.assertTrue(timed_out(command))
+
 
 class Last48UncheckedCoverAttackTests(unittest.TestCase):
     @staticmethod
@@ -45091,7 +45348,7 @@ class ZaCaptureTargetTests(unittest.TestCase):
             def wait(self, seconds):
                 clock.now += seconds
 
-            def ZA_battle_coCp_noloop(self, **kwargs):
+            def ZA_wz1_attack(self, **kwargs):
                 self.events.append(("attack", kwargs.get("keep_lockon")))
 
         return Command()
@@ -45381,6 +45638,9 @@ class ZaCaptureTargetTests(unittest.TestCase):
             def _za_beedle_caught(self):
                 return caught_after is not None and self.throws >= caught_after
 
+            def _za_wrong_capture_goto_release(self, stage, tag):
+                return None   # 違うポケモンを捕まえた時は test_za_wrong_capture_release.py
+
             def _1_story_out_hotel_z_20_beedle_reset(self, reason):
                 self.events.append(("reset", reason))
                 return "1_STORY_OUT_HOTEL_Z_19"
@@ -45444,6 +45704,9 @@ class ZaCaptureTargetTests(unittest.TestCase):
         route._za_gift_loop_settings = {"capture_route": "beedle", "language": "ENG"}
         self.assertFalse(route.route())
         route._za_gift_loop_settings = {"capture_route": "beedle", "language": "JPN"}
+        route._za_gift_loop_language = "ENG"          # 今の周の名前の行が英語
+        self.assertFalse(route.route())
+        route._za_gift_loop_language = None
         route._command_supplemental_session = types.SimpleNamespace(
             options=types.SimpleNamespace(supplemental=True))
         self.assertFalse(route.route())
@@ -45527,6 +45790,186 @@ class ZaCaptureTargetTests(unittest.TestCase):
                      and isinstance(node.func, ast.Attribute)]
             self.assertIn("_1_story_capture_lockon_attack", calls, name)
             self.assertIn("_za_capture_getchance", calls, name)
+            self.assertNotIn("ZA_battle_coCp_noloop", calls, name)
+
+
+class ZaWildZone1AttackTests(unittest.TestCase):
+    """ワイルドゾーン1の捕獲: X にしか攻撃技が無いポケモン（ヤヤコマ・コフキムシ）は X で攻撃する。
+
+    本編は Z_38 の後の技の入れ替えで X の技を A/B へ移すが、Z_35 で止まるおくりものループでは
+    入れ替え前のまま戦う（ワニノコがひんしでもメリープを探し続ける）。2026-10-30 の録画。
+    """
+
+    FIXTURES = os.path.join(os.path.dirname(__file__), "fixtures", "za_wz1_attack")
+    _runtime = None
+
+    @classmethod
+    def _runtime_targets(cls):
+        if cls._runtime is None:
+            with tokenize.open(ZaPartyDeadRecoveryTests._source_path()) as stream:
+                cls._runtime = parse_image_detection_source_settings(stream.read())
+        return cls._runtime
+
+    def _detect(self, frame, target):
+        from Commands.PythonCommands.LocalFunction import ImageDetection
+        if isinstance(frame, str):
+            frame = cv2.imread(os.path.join(self.FIXTURES, frame))
+        variant = self._runtime_targets()[target]["variants"][0]
+        keys = ("template_path", "threshold", "use_gray", "crop", "mask_path")
+        with mock.patch.object(ImageDetection, "_command_frame", return_value=frame):
+            return ImageDetection.detect_image(
+                types.SimpleNamespace(), name=target, show_position=False,
+                **{key: variant[key] for key in keys})
+
+    def test_recorded_frames_tell_the_active_pokemon_and_the_x_move(self):
+        expected = {
+            "yayakoma_active.jpg": {"POKEMON_ZA_ACTIVE_YAYAKOMA"},
+            "kohuki_active.jpg": {"POKEMON_ZA_ACTIVE_KOHUKI"},
+            # ワニノコ（従来どおり A/B）。技の欄の X はにらみつける（ノーマルの絵）
+            "waninoko_move_panel.jpg": {"POKEMON_ZA_MOVE_X_NORMAL"},
+        }
+        names = ("POKEMON_ZA_ACTIVE_YAYAKOMA", "POKEMON_ZA_ACTIVE_KOHUKI",
+                 "POKEMON_ZA_MOVE_X_NORMAL")
+        for frame_name, matched in expected.items():
+            for name in names:
+                with self.subTest(frame=frame_name, target=name):
+                    result = self._detect(frame_name, name)
+                    self.assertEqual(bool(result["matched"]), name in matched, result["score"])
+                    self.assertEqual(result["match_method"], "masked_ZNCC")
+
+    def test_masks_compare_only_the_pokemon_and_the_icon(self):
+        for name in ("POKEMON_ZA_ACTIVE_YAYAKOMA", "POKEMON_ZA_ACTIVE_KOHUKI",
+                     "POKEMON_ZA_MOVE_X_NORMAL"):
+            variant = self._runtime_targets()[name]["variants"][0]
+            self.assertFalse(variant["use_gray"], name)   # 色ごと比べる
+            template = cv2.imread(os.path.join(SERIAL_CONTROLLER, *variant["template_path"].split("/")))
+            mask = cv2.imread(os.path.join(SERIAL_CONTROLLER, *variant["mask_path"].split("/")),
+                              cv2.IMREAD_GRAYSCALE)
+            self.assertEqual(template.shape[:2], mask.shape, name)
+            self.assertTrue(numpy.all((mask == 0) | (mask == 255)), name)
+            x1, y1, x2, y2 = variant["crop"]
+            self.assertGreater(x2 - x1, template.shape[1], name)
+            self.assertGreater(y2 - y1, template.shape[0], name)
+        # 半透明のカードから透ける景色（マスクの黒）は比べない: そこを別の絵にしても一致する
+        frame = cv2.imread(os.path.join(self.FIXTURES, "yayakoma_active.jpg"))
+        variant = self._runtime_targets()["POKEMON_ZA_ACTIVE_YAYAKOMA"]["variants"][0]
+        mask = cv2.imread(os.path.join(SERIAL_CONTROLLER, *variant["mask_path"].split("/")),
+                          cv2.IMREAD_GRAYSCALE)
+        position = self._detect(frame, "POKEMON_ZA_ACTIVE_YAYAKOMA")["position"]
+        x, y = int(position[0]), int(position[1])
+        height, width = mask.shape
+        noisy = frame.copy()
+        noise = numpy.random.default_rng(0).integers(0, 256, (height, width, 3), dtype=numpy.uint8)
+        ignored = mask == 0
+        noisy[y:y + height, x:x + width][ignored] = noise[ignored]
+        self.assertTrue(self._detect(noisy, "POKEMON_ZA_ACTIVE_YAYAKOMA")["matched"])
+
+    def _command(self, attacker=None, icon=True, menu_after_x=False, b_to_close=1, zl_state=1):
+        source_class, functions = ZaPartyDeadRecoveryTests._source_class_and_functions()
+        clock = types.SimpleNamespace(now=0.0)
+        namespace = {"time": types.SimpleNamespace(monotonic=lambda: clock.now),
+                     "Button": types.SimpleNamespace(X="X", B="B")}
+        module = ast.fix_missing_locations(ast.Module(
+            body=[functions[name] for name in (
+                "ZA_wz1_x_attacker", "ZA_wz1_attack", "ZA_wz1_close_x_menu")],
+            type_ignores=[]))
+        exec(compile(module, "<wz1_attack>", "exec"), namespace)
+
+        class Command:
+            ZA_wz1_x_attacker = namespace["ZA_wz1_x_attacker"]
+            ZA_wz1_attack = namespace["ZA_wz1_attack"]
+            ZA_wz1_close_x_menu = namespace["ZA_wz1_close_x_menu"]
+            clock_ref = clock
+
+            def __init__(self):
+                self.ZL_state = zl_state
+                self.events = []
+                self.menu_open = False
+                self.b_presses = 0
+
+            def image_check(self, name):
+                if name in self.ZA_WZ1_X_ATTACKERS:
+                    return name == attacker
+                if name == self.ZA_WZ1_X_MOVE_ICON:
+                    return icon
+                if name == "POKEMON_ZA_X_MENU_OPEN":
+                    return self.menu_open
+                raise AssertionError(name)
+
+            def pressRep(self, button, **_kwargs):
+                self.events.append(("press", button))
+                if button == "X" and menu_after_x:
+                    self.menu_open = True
+                if button == "B" and self.menu_open:
+                    self.b_presses += 1
+                    self.menu_open = self.b_presses < b_to_close
+
+            def ZA_battle_coCp_noloop(self, **kwargs):
+                self.events.append(("ab", kwargs))
+
+            def ZA_ZL_ACTION(self, action):
+                self.events.append(("zl", action))
+                self.ZL_state = 0 if action == "END" else 1
+
+            def ZA_MOVE_SEE(self, action):
+                self.events.append(("see", action))
+
+            def wait(self, seconds):
+                clock.now += seconds
+
+            def checkIfAlive(self):
+                return None
+
+        for node in source_class.body:
+            if (isinstance(node, ast.Assign) and len(node.targets) == 1
+                    and getattr(node.targets[0], "id", "").startswith("ZA_WZ1_")):
+                setattr(Command, node.targets[0].id, ast.literal_eval(node.value))
+        return Command()
+
+    def _attack(self, command, **kwargs):
+        with contextlib.redirect_stdout(io.StringIO()):
+            return command.ZA_wz1_attack(**kwargs)
+
+    def test_other_pokemon_keep_attacking_with_a_and_b(self):
+        command = self._command(attacker=None)
+        self.assertEqual(self._attack(command, lockon_endskip=1, keep_lockon=True), "ab")
+        self.assertEqual(command.events, [("ab", {
+            "Xaction": 0, "Aaction": 1, "Yaction": 0, "Baction": 1,
+            "lockon_endskip": 1, "keep_lockon": True})])
+
+    def test_x_only_attackers_press_x_when_the_icon_is_visible(self):
+        for attacker in ("POKEMON_ZA_ACTIVE_YAYAKOMA", "POKEMON_ZA_ACTIVE_KOHUKI"):
+            with self.subTest(attacker=attacker):
+                command = self._command(attacker=attacker)
+                self.assertEqual(self._attack(command, lockon_endskip=1, keep_lockon=True), "x")
+                # ロックはそのまま、A/B は押さない。X メニューが開かないことを少し待って確かめる
+                self.assertEqual(command.events, [("press", "X")])
+                self.assertGreaterEqual(command.clock_ref.now, command.ZA_WZ1_X_MENU_WAIT_SECONDS)
+
+    def test_x_is_not_pressed_without_the_move_icon(self):
+        # 技の欄が無い（ロックオン前・待ち時間中）の X は X メニューを開くため押さない
+        command = self._command(attacker="POKEMON_ZA_ACTIVE_YAYAKOMA", icon=False)
+        self.assertEqual(self._attack(command, lockon_endskip=1, keep_lockon=True), "x_wait")
+        self.assertEqual(command.events, [])
+        # ロックしていなければロックしてから見る。lockon_endskip=0 は最後にロックを外す
+        command = self._command(attacker="POKEMON_ZA_ACTIVE_YAYAKOMA", zl_state=0)
+        self.assertEqual(self._attack(command, lockon_endskip=0), "x")
+        self.assertEqual(command.events, [("zl", ""), ("press", "X"), ("zl", "END")])
+
+    def test_x_menu_opened_by_the_attack_is_closed_with_b(self):
+        command = self._command(attacker="POKEMON_ZA_ACTIVE_YAYAKOMA", menu_after_x=True, b_to_close=2)
+        self.assertEqual(self._attack(command, lockon_endskip=1, keep_lockon=True), "x")
+        self.assertEqual(command.events, [
+            ("press", "X"), ("see", "END"), ("zl", "END"), ("press", "B"), ("press", "B")])
+        self.assertFalse(command.menu_open)
+
+    def test_capture_attack_goes_through_the_wild_zone_entry(self):
+        # Z_18・Z_18_2・Z_20 の捕獲の攻撃と、Z_16（ヤヤコマを捕まえた後のホルビー）
+        _source_class, functions = ZaPartyDeadRecoveryTests._source_class_and_functions()
+        for name in ("_1_story_capture_lockon_attack", "_1_story_out_hotel_z_16"):
+            calls = [node.func.attr for node in ast.walk(functions[name])
+                     if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)]
+            self.assertIn("ZA_wz1_attack", calls, name)
             self.assertNotIn("ZA_battle_coCp_noloop", calls, name)
 
 
@@ -45686,6 +46129,38 @@ class ZaSupplementalAPromptTests(unittest.TestCase):
         self.assertFalse(skill_page("za_supplemental_eng", "x_menu_pokemon.jpg"))
         self.assertFalse(skill_page("command_supplemental_checks", "pokemon_menu.jpg"))
 
+    def test_box_menu_by_its_left_edge_without_text(self):
+        # 2026-11-01 イタリア語: ボックスのメニュー（Sposta）で止まった。文字なし画像
+        # （▶・白帯とメニュー枠の左端。文字と背景は透明）で判定する
+        fixtures = os.path.join(os.path.dirname(__file__), "fixtures", "za_supplemental_eng")
+        command = types.SimpleNamespace(IMAGE_DETECTION_SUPPLEMENTAL_TARGETS=self._supplemental_registry())
+        session = self._session_module().SupplementalSession(SERIAL_CONTROLLER, "ITA")
+        japanese = {"name": "POKEMON_ZA_BOX_MENU", "matched": False, "score": 0.3, "threshold": 0.88,
+                    "position": (0, 0), "template_size": (10, 10)}
+
+        def menu(frame):
+            if isinstance(frame, str):
+                frame = cv2.imread(os.path.join(fixtures, frame))
+            return session.replace(command, frame, dict(japanese),
+                                   "Template/ZA_Story_PIC/Common/boxmenu.png", [20, 40, 850, 700])
+
+        for name in ("box_menu_italian.jpg", "box_menu_japanese.jpg"):
+            result = menu(name)
+            self.assertTrue(result["matched"], (name, result))
+            self.assertEqual(result["match_source"], "supplemental_registry")
+            self.assertLessEqual(abs(result["position"][0] - 246) + abs(result["position"][1] - 92), 2)
+        for name in ("box_holding_japanese.jpg", "x_menu_pokemon.jpg", "mystery_gift_menu.jpg"):
+            self.assertFalse(menu(name)["matched"], name)
+        # 透明の部分（文字・メニューの外側）は比べない: そこだけ別の絵にしても一致する
+        template = cv2.imread(os.path.join(SERIAL_CONTROLLER, "Template", "ZA_Story_PIC", "Supplemental",
+                                           "box_menu_left.png"), cv2.IMREAD_UNCHANGED)
+        frame = cv2.imread(os.path.join(fixtures, "box_menu_italian.jpg"))
+        noise = numpy.random.default_rng(0).integers(0, 256, frame.shape, dtype=numpy.uint8)
+        height, width = template.shape[:2]
+        opaque = template[:, :, 3] > 0
+        noise[92:92 + height, 246:246 + width][opaque] = frame[92:92 + height, 246:246 + width][opaque]
+        self.assertTrue(menu(noise)["matched"])
+
     def test_dialog_arrow_ignores_long_english_lines(self):
         # OUT_HOTEL_Z_5_2: 英語の長い文が▼の近くまで来て、元の白い会話枠の画像が 0.56 で外れた
         fixtures = os.path.join(os.path.dirname(__file__), "fixtures", "za_supplemental_eng")
@@ -45730,6 +46205,10 @@ class ZaSupplementalAPromptTests(unittest.TestCase):
         loop = dict(GIFT_LOOP_MODE=True)
         self.assertEqual(run(_za_gift_loop_settings={"language": "ENG"}, **loop).language, "ENG")
         self.assertIsNone(run(_za_gift_loop_settings={"language": "JPN"}, **loop))
+        # 言語は名前の行ごと: 開始時は先頭の行、周の途中は今の周の言語
+        rows = {"language": "JPN", "profiles": [{"name": "Alex", "gender": "male", "language": "ENG"}]}
+        self.assertEqual(run(_za_gift_loop_settings=rows, **loop).language, "ENG")
+        self.assertIsNone(run(_za_gift_loop_settings=rows, _za_gift_loop_language="JPN", **loop))
         # 改造版 PokeCon のチェック欄は読むだけ
         native = types.SimpleNamespace(options=types.SimpleNamespace(supplemental=True, language="FRA"))
         self.assertEqual(run(_native_image_collection=native).language, "FRA")
@@ -45951,11 +46430,57 @@ class ZaGiftLoopNoUserNameTests(unittest.TestCase):
         frame[ky - 12:ky + 8, kx - 6:kx + 6] = (255, 70, 40)      # 青い文字
         self.assertEqual(ng.detect_keyboard_cursor(frame), ("grid", 2, 4))
         self.assertEqual(ng.detect_keyboard_mode(frame), "kata")
+        self.assertIn("青: hira=0 kata=", ng.describe_keyboard_mode(frame))
         hint = ng._load_template("name_keyboard/keyboard_hint.png")
         gray_hint = 255 - hint                                      # 白黒が逆の操作説明
         x0, y0 = 990, 668
         frame[y0:y0 + hint.shape[0], x0:x0 + hint.shape[1]] = cv2.cvtColor(gray_hint, cv2.COLOR_GRAY2BGR)
         self.assertEqual(ng.detect_screen(frame), "keyboard")
+
+    def test_lowercase_mode_is_checked_after_leaving_the_mode_key(self):
+        """2026-11-02「Tyomi」: T の後 abc（小文字）へ切り替えられずに止まった。モードのキーに
+        カーソルが重なると選んだモードの色が少なく読めないため、文字のキーへ移ってから確かめる。"""
+        from Commands.PythonCommands.Pokemon_Template.ZA import NewGameStart as ng
+
+        class Keyboard:
+            def __init__(self, switches=True):
+                self.mode, self.cursor, self.switches = "upper", ("grid", 1, 8), switches
+                self.inputs, self.saved = [], []
+
+            def _za_ng_frame(self):
+                return self
+
+            def _za_ng_keyboard_goto(self, key):
+                self.inputs.append(("goto", key))
+                self.cursor = key
+
+            def press(self, button, duration=0.1, wait=0.1):
+                self.inputs.append(button)
+                if self.switches and self.cursor[0] == "mode":
+                    self.mode = self.cursor[1]
+
+            def _za_ng_save_debug_frame(self, frame, label):
+                self.saved.append(label)
+                return "saved.png"
+
+        def detect(frame):
+            # モードのキーにカーソルがある間は、選んだモードを読めない
+            return None if frame.cursor[0] == "mode" else frame.mode
+
+        keyboard = Keyboard()
+        with mock.patch.object(ng, "detect_keyboard_mode", detect):
+            types.MethodType(ng.ZANewGameStartMixin._za_ng_keyboard_mode, keyboard)("lower")
+        self.assertEqual(keyboard.mode, "lower")
+        self.assertEqual(keyboard.inputs, [("goto", ("mode", "lower")), ng.Button.A,
+                                           ("goto", ("grid", 1, 0))])
+        # 切り替わらない時は、モードキーごとの色の画素数とカーソルを添えて止め、画面を保存する
+        stuck = Keyboard(switches=False)
+        with mock.patch.object(ng, "detect_keyboard_mode", detect), \
+                mock.patch.object(ng, "describe_keyboard_mode", lambda frame: "緑: lower=3"), \
+                self.assertRaisesRegex(RuntimeError, "lower.*緑: lower=3.*saved.png"):
+            types.MethodType(ng.ZANewGameStartMixin._za_ng_keyboard_mode, stuck)("lower")
+        self.assertEqual(stuck.saved, ["keyboard_mode_lower"])
+        self.assertEqual(stuck.inputs.count(ng.Button.A), 3)
 
     def test_user_select_waits_through_unreadable_frames(self):
         """表示直後・明滅で選択枠が読めないフレームがあっても止めず、別のスロットなら止める。"""
@@ -46090,12 +46615,73 @@ class ZaGiftLoopNoUserNameTests(unittest.TestCase):
                            "gender": "female"}, stream, ensure_ascii=False)
             settings = settings_mod.load_settings(path)
         self.assertEqual(settings["profiles"], [
-            {"name": "アオイ", "gender": "female"}, {"name": "ミナト", "gender": "female"}])
+            {"name": "アオイ", "gender": "female", "language": "JPN"},
+            {"name": "ミナト", "gender": "female", "language": "JPN"}])
         settings["profiles"] = [{"name": "アオイ", "gender": "male"},
                                 {"name": "ミナト", "gender": "female"}]
         self.assertEqual(settings_mod.loop_profile(settings, 0)[:2], ("アオイ", "male"))
         self.assertEqual(settings_mod.loop_profile(settings, 1)[:2], ("ミナト", "female"))
         self.assertEqual(settings_mod.loop_profile(settings, 2)[:2], ("アオイ", "male"))
+
+    def test_each_name_row_has_its_own_language(self):
+        """2026-11-02: 言語と名前・性別は、行ごとに言語を指定して一覧へ追加する。"""
+        settings_mod, _delete, _icon = self._modules()
+        settings = dict(settings_mod.DEFAULT_SETTINGS, delete_user_number=4, profiles=[
+            {"name": "アオイ", "gender": "male", "language": "JPN"},
+            {"name": "Alex", "gender": "male", "language": "ENG"},
+            {"name": "Chloé", "gender": "female", "language": "FRA"}])
+        self.assertTrue(settings_mod.validate_settings(settings))
+        self.assertEqual([settings_mod.loop_language(settings, i) for i in range(4)],
+                         ["JPN", "ENG", "FRA", "JPN"])
+        self.assertEqual(settings_mod.unverified_languages(settings), ["ENG", "FRA"])
+        # 名前はその行の言語のキーボードで入力できるか確かめる
+        wrong = dict(settings, profiles=[{"name": "アオイ", "gender": "male", "language": "ENG"}])
+        with self.assertRaisesRegex(ValueError, "ENG"):
+            settings_mod.validate_settings(wrong)
+        # 言語の無い以前の行は、全体の言語にする（言語ごとの名前の保存は使わない）
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "gift_loop_settings.json")
+            with open(path, "w", encoding="utf-8") as stream:
+                json.dump({"delete_user_number": 4, "language": "ENG",
+                           "profiles": [{"name": "Alex", "gender": "male"}],
+                           "profiles_by_language": {"FRA": [{"name": "Louis", "gender": "male"}]}}, stream)
+            loaded = settings_mod.load_settings(path)
+        self.assertEqual(loaded["profiles"], [{"name": "Alex", "gender": "male", "language": "ENG"}])
+        self.assertNotIn("profiles_by_language", loaded)
+
+    def test_gift_loop_switches_language_per_name_row(self):
+        settings_mod, _delete, _icon = self._modules()
+        from Commands.PythonCommands.Pokemon_Template.ZA import ZAGiftLoop as loop_mod
+        settings = dict(settings_mod.DEFAULT_SETTINGS, delete_user_number=4, max_loops=3,
+                        home_transfer=False, profiles=[
+                            {"name": "アオイ", "gender": "male", "language": "JPN"},
+                            {"name": "Alex", "gender": "female", "language": "ENG"}])
+        calls = []
+        command = types.SimpleNamespace(
+            checkIfAlive=lambda: None,
+            ZA_gift_loop_set_language=lambda language: calls.append(("language", language)),
+            ZA_gift_loop_run_story=lambda stop: None)
+        stubs = dict(
+            _za_sd_poll=lambda self, predicate, timeout=0: True,
+            _za_sd_frame=lambda self: None,
+            za_home_undim=lambda self: None,
+            za_count_save_rows=lambda self, close_running_game=False: ["row"],
+            za_home_focus_game=lambda self: None,
+            za_new_game_start=lambda self, **kw: calls.append(("start", kw["language"], kw["name"])),
+            za_receive_mystery_gifts=lambda self, mode, index: 0,
+            za_save_delete_by_number=lambda self, number, base_rows, close_running_game=False: None,
+            press=lambda self, *args, **kwargs: None,
+            _za_sd_wait_for=lambda self, *args, **kwargs: None)
+        with contextlib.ExitStack() as stack:
+            for name, function in stubs.items():
+                stack.enter_context(mock.patch.object(loop_mod.ZAGiftLoopHelper, name, function, create=True))
+            stack.enter_context(mock.patch.object(loop_mod, "detect_switch_home", lambda frame: "switch1"))
+            stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
+            self.assertEqual(loop_mod.run_gift_loop(command, settings), 3)
+        # 周ごとに、その行の言語へ合わせてから（日本語以外は補完モード）はじめから始める
+        self.assertEqual(calls, [("language", "JPN"), ("start", "JPN", "アオイ"),
+                                 ("language", "ENG"), ("start", "ENG", "Alex"),
+                                 ("language", "JPN"), ("start", "JPN", "アオイ")])
 
     def test_number_mode_requires_number_and_icon_mode_requires_icons(self):
         settings_mod, _delete, _icon = self._modules()
@@ -46358,6 +46944,139 @@ class ZaGiftLoopNoUserNameTests(unittest.TestCase):
         self.assertLess(packed.index(panel_host.story_frame), packed.index(panel_host.status_label))
 
 
+class ZaResetHomeTitleSampleTests(unittest.TestCase):
+    """リセット: Switch 1 の HOME で ZA を選んでいるか。タイトル前のカードの印はソフト・本体で変わる
+    （カード / 点線の四角 / 無し）ため、見本は「Pokémon LEGENDS Z-A」の文字だけにした（2026-11-01）。"""
+
+    @staticmethod
+    def _selected(frame):
+        source_class, _functions = ZaPartyDeadRecoveryTests._source_class_and_functions()
+        node = next(item for item in source_class.body if isinstance(item, ast.Assign)
+                    and any(getattr(t, "id", "") == "RESET_TEMPLATE_TARGETS" for t in item.targets))
+        targets = ast.literal_eval(node.value)
+        for key in ("SWITCH_HOME_ZA_SELECTED", "SWITCH_HOME_ZA_SELECTED_BLACK"):
+            name, threshold, (x, y, width, height) = targets[key]
+            template = cv2.imread(os.path.join(SERIAL_CONTROLLER, "Template", "ZA_Reset_Sample", name),
+                                  cv2.IMREAD_GRAYSCALE)
+            gray = cv2.cvtColor(frame[y:y + height, x:x + width], cv2.COLOR_BGR2GRAY)
+            if cv2.matchTemplate(gray, template, cv2.TM_CCOEFF_NORMED).max() >= threshold:
+                return True
+        return False
+
+    def test_za_title_without_the_card_icon(self):
+        fixtures = os.path.join(os.path.dirname(__file__), "fixtures")
+        black = ZaBoxAndHomeTransferTests._capture("2026-10-29_22-10-23")
+        white = cv2.imread(os.path.join(fixtures, "command_supplemental_scenes", "z23_edges", "00000.jpg"))
+        for theme, frame, icon_x in (("black", black, 42), ("white", white, 45)):
+            with self.subTest(theme=theme):
+                text_x = 86
+                background = frame[150, 425].copy()
+                self.assertTrue(self._selected(frame))
+                blank = frame.copy()
+                blank[133:180, icon_x - 2:icon_x + 30] = background          # 印が無い
+                self.assertTrue(self._selected(blank))
+                shifted = frame.copy()
+                shifted[128:191, 30:440] = background
+                shifted[128:191, icon_x:440 - (text_x - icon_x)] = frame[128:191, text_x:440]   # 文字が左へ寄る
+                self.assertTrue(self._selected(shifted))
+        # 別のソフト（ロックマン、点線の四角の印）を選んでいる HOME では一致しない
+        other = cv2.imread(os.path.join(fixtures, "switch_no3_startup", "home_original.jpg"))
+        self.assertFalse(self._selected(other))
+
+
+class ZaHomeSoftwareSelectTests(unittest.TestCase):
+    """おくりものループ: HOME で ZA を選んでいるかは、名前と、その真下のソフトの絵の両方で見る（2026-11-04）。
+
+    以前は探す時は名前を全幅で、起動直前は左端だけで見ていた。アルセウスが先頭で ZA が2番目だと、
+    探せても A を押さずに止まった（別PC）。名前だけでは「Pokémon LEGENDS アルセウス」とも似る。
+    """
+
+    FIXTURES = os.path.join(os.path.dirname(__file__), "fixtures", "za_home_select")
+    TITLE_Y = 142      # 名前の文字の上端（録画の HOME 画面）
+    TILE_PITCH = 280   # ソフト1つ分の横の間隔
+
+    @staticmethod
+    def _modules():
+        from Commands.PythonCommands.Pokemon_Template.ZA import NewGameStart, SaveDataDelete
+        return NewGameStart, SaveDataDelete
+
+    def _frame(self, name):
+        return cv2.imread(os.path.join(self.FIXTURES, name))
+
+    def _second(self, frame):
+        """名前とソフトの列を1つ右へずらす（ZA が2番目のソフトの時）。"""
+        moved = frame.copy()
+        pitch = self.TILE_PITCH
+        moved[110:470, pitch:] = frame[110:470, :-pitch]
+        moved[110:470, :pitch] = frame[110:470, :1]
+        return moved
+
+    @staticmethod
+    def _left_only(new_game_start, frame):
+        """以前の起動直前の判定: 名前を左端（先頭のソフトの位置 x=35〜440）でだけ探す。"""
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)[128:191, 35:440]
+        for name in new_game_start.HOME_ZA_TITLE_FILES:
+            template = new_game_start._reset_sample(name)
+            if max(float(cv2.matchTemplate(gray, candidate, cv2.TM_CCOEFF_NORMED).max())
+                   for candidate in (template, 255 - template)) >= 0.8:
+                return True
+        return False
+
+    def test_za_is_selected_at_any_position_in_both_themes(self):
+        new_game_start, save_data_delete = self._modules()
+        for name in ("za_selected_black.jpg", "za_selected_white.jpg"):
+            frame = self._frame(name)
+            for position, image in (("先頭", frame), ("2番目", self._second(frame))):
+                with self.subTest(frame=name, position=position):
+                    self.assertTrue(new_game_start.home_za_selected(image))
+                    self.assertTrue(save_data_delete.home_za_selected(image))
+            # 以前の起動直前の判定は2番目の ZA を見つけられなかった（探す方は全幅なので見つかる）
+            self.assertTrue(self._left_only(new_game_start, frame))
+            self.assertFalse(self._left_only(new_game_start, self._second(frame)))
+
+    def test_other_software_with_a_za_like_title_is_not_selected(self):
+        new_game_start, save_data_delete = self._modules()
+        frame = self._frame("pokemon_home_selected_white.jpg")
+        self.assertIsNone(new_game_start.home_za_title_x(frame))
+        self.assertFalse(save_data_delete.home_za_selected(frame))
+        # 名前だけ ZA にしても（アルセウスの代わり）、真下の絵が Pokémon HOME なので選ばれていない
+        title = new_game_start._reset_sample("switch_home_za_selected.png", cv2.IMREAD_COLOR)
+        fake = frame.copy()
+        height, width = title.shape[:2]
+        fake[self.TITLE_Y:self.TITLE_Y + height, 84:84 + width] = title
+        self.assertIsNotNone(new_game_start.home_za_title_x(fake))
+        self.assertLess(new_game_start.home_za_tile_score(fake, new_game_start.home_za_title_x(fake)),
+                        new_game_start.HOME_ZA_TILE_THRESHOLD)
+        self.assertFalse(new_game_start.home_za_selected(fake))
+        self.assertFalse(save_data_delete.home_za_selected(fake))
+
+    def test_launch_check_uses_the_same_detection_as_the_search(self):
+        new_game_start, _save_data_delete = self._modules()
+        method = new_game_start.ZANewGameStartMixin._za_ng_home_selected
+
+        class Command:
+            SWITCH_RESET_TEMPLATE_TARGETS = new_game_start.ZANewGameStartMixin.SWITCH_RESET_TEMPLATE_TARGETS
+
+            def __init__(self, frame):
+                self.frame = frame
+                self.checked = []
+
+            def _za_ng_frame(self):
+                return self.frame
+
+            def _sgr_template_matches(self, name):
+                # Switch 2 の登録の画像だけを見る（Switch 1 の左端だけの登録は使わない）
+                self.checked.append(name)
+                return False
+
+        za = self._frame("za_selected_black.jpg")
+        self.assertTrue(method(Command(self._second(za))))
+        command = Command(self._frame("pokemon_home_selected_white.jpg"))
+        self.assertFalse(method(command))
+        self.assertTrue(command.checked)
+        self.assertTrue(all(name.startswith("SWITCH2_") for name in command.checked))
+
+
 class ZaBoxAndHomeTransferTests(unittest.TestCase):
     """BOX 移動の空き枠判定・説明画面、Pokémon HOME への輸送（2026-11-01 実機キャプチャ）。"""
 
@@ -46427,6 +47146,7 @@ class ZaBoxAndHomeTransferTests(unittest.TestCase):
                 self.menu = False
                 self.held = None
                 self.inputs = []
+                self.buttons = []
                 self.common_box_change_current_state = "COMMON_BOX_CHANGE_BOX_TARGET1"
                 self.STATE_COMMON_BOX_CHANGE_FUNCTION = {}
 
@@ -46455,7 +47175,10 @@ class ZaBoxAndHomeTransferTests(unittest.TestCase):
                 self.cursor = (self.cursor[0] + dx, self.cursor[1] + dy)
 
             def pressRep(self, button, repeat=1, duration=0.15, wait=0.5, interval=0.1):
-                if self.tutorial:
+                self.buttons.append(button)
+                if button == "B":
+                    self.menu = False
+                elif self.tutorial:
                     self.tutorial = False
                 elif self.menu:
                     self.menu, self.held = False, self.cursor
@@ -46522,6 +47245,43 @@ class ZaBoxAndHomeTransferTests(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError, "空き枠"):
             self._run_box_change(command, target1=5, target2=0, target1_high=-1, target2_high=0,
                                  target2_empty=True)
+
+    @staticmethod
+    def _supplemental_box(command):
+        """補完モード: 手持ちの段のメニューは、段を数える判定ではメニュー無しと読まれる。"""
+        def observe(_command, _reader, kind):
+            # 枠の上の「てもち」欄も紺色のため、開いたメニューを None と読む（2026-11-01 イタリア語）
+            return None if command.menu else {"rows": 0, "selected": 0}
+        command._command_supplemental_session = types.SimpleNamespace(
+            options=types.SimpleNamespace(supplemental=True), choice_observation=observe)
+        return command
+
+    def test_supplemental_box_menu_is_seen_by_the_text_free_image(self):
+        """2026-11-01 イタリア語: メニュー（Sposta）が開いたまま A を押せずに止まった。"""
+        command = self._supplemental_box(self._box_change_harness(tutorial=False))
+        with contextlib.redirect_stdout(io.StringIO()):
+            self._run_box_change(command, target1=5, target2=0, target1_high=-1, target2_high=0,
+                                 target2_empty=True)
+        self.assertNotIn((5, -1), command.cells)
+        self.assertIn((2, 0), command.cells)
+        self.assertEqual(command._common_box_change_result, "moved")
+        self.assertNotIn("B", command.buttons)
+
+    def test_supplemental_box_menu_that_cannot_be_read_is_reopened(self):
+        # 文字なし画像が一致しない小窓（下の段にカーソルがあるメニューなど）は B で閉じて開き直す
+        command = self._supplemental_box(self._box_change_harness(tutorial=False))
+        image_check = command.image_check
+        command.image_check = lambda name: image_check(name) and (
+            name != "POKEMON_ZA_BOX_MENU" or "B" in command.buttons)
+        with contextlib.redirect_stdout(io.StringIO()):
+            for _ in range(60):
+                state = command.ZA_common_box_change_function(
+                    target1=5, target2=0, target1_high=-1, target2_high=0, target2_empty=True)
+                if state == "COMMON_BOX_CHANGE_SKILL_WINDOW_CLOSE":
+                    break
+        self.assertEqual(state, "COMMON_BOX_CHANGE_SKILL_WINDOW_CLOSE")
+        self.assertEqual(command.buttons.count("B"), 1)
+        self.assertEqual(command._common_box_change_result, "moved")
 
     def test_home_screens_and_selected_buttons(self):
         _box, home, _report = self._modules()
@@ -46594,8 +47354,11 @@ class ZaBoxAndHomeTransferTests(unittest.TestCase):
         filled = {"home": [[True] + [False] * 5] + [[False] * 6] * 4,
                   "game": [[True] + [False] * 5] + [[False] * 6] * 4}
         hovers = iter([True, True])
+        # 2026-11-14: カーソルは画面で読む（持ち上げ前は ZA の左上 (6,0) の▼、持ち上げ後は置き先 (1,0) の手）
+        cursor = lambda f: ("held", (1, 0)) if home.Button.A in helper.pressed else ("free", (6, 0))  # noqa: E731
         with mock.patch.object(home._box_screen, "home_box_filled", lambda f, side: filled[side]), \
                 mock.patch.object(home._box_screen, "home_hover_filled", lambda f: next(hovers)), \
+                mock.patch.object(home._box_screen, "home_cursor", cursor), \
                 contextlib.redirect_stdout(io.StringIO()), \
                 self.assertRaisesRegex(RuntimeError, "空いていない"):
             helper.za_home_move_box_pokemon()
@@ -46625,7 +47388,7 @@ class ZaBoxAndHomeTransferTests(unittest.TestCase):
             loaded = settings_mod.load_settings(path)
         self.assertEqual(loaded["language"], "JPN")
         self.assertTrue(loaded["home_transfer"])
-        self.assertEqual(loaded["profiles_by_language"], {"JPN": [{"name": "アオイ", "gender": "male"}]})
+        self.assertEqual(loaded["profiles"], [{"name": "アオイ", "gender": "male", "language": "JPN"}])
         settings_mod.validate_settings(loaded)
         for code in ("ENG", "KOR", "CHT"):
             settings_mod.validate_settings(dict(loaded, language=code,
@@ -46936,6 +47699,112 @@ def _ng_button_plus():
     return NewGameStart.Button.PLUS
 
 
+class ZaWaninokoSkillSwapCheckTests(unittest.TestCase):
+    """ワニノコの技の入れ替え（みずでっぽう Y→B、たいあたり X↔A）は、技の変更ページで今の並びを
+    確かめてから行う（2026-11-04 ユーザー報告: ストーリーで入れ替えが無いままホルビーまで進んだ）。
+
+    入れ替えの後にリセットすると、入れ替えより前のオートセーブから読み直すことがある。2回入れ替えると
+    元に戻るため、以前は1回きりにしていた。並びを確かめれば何度通っても同じになる。
+    """
+
+    FIXTURES = os.path.join(os.path.dirname(__file__), "fixtures", "za_waninoko_skill")
+    NAMES = ("ZA_skill_page_water_slot", "_1_story_waninoko_skill_swap_already_done",
+             "_1_story_waninoko_skill_swap", "_1_story_waninoko_skill_change1",
+             "_1_story_waninoko_skill_change2", "_1_story_hotel_z_skill_change1",
+             "_1_story_hotel_z_skill_change2")
+
+    def _command(self, page_frame=None, page_visible=True):
+        source_class, functions = ZaPartyDeadRecoveryTests._source_class_and_functions()
+        frames = {"frame": page_frame}
+        clock = types.SimpleNamespace(now=0.0)
+        namespace = {"cv2": cv2, "time": types.SimpleNamespace(monotonic=lambda: clock.now),
+                     "read_command_frame": lambda command: frames["frame"]}
+        module = ast.fix_missing_locations(ast.Module(
+            body=[functions[name] for name in self.NAMES], type_ignores=[]))
+        exec(compile(module, "<waninoko_skill>", "exec"), namespace)
+
+        class Command:
+            # 入れ替えの処理（ZA_common_skill_change_function）の流れだけをまねる
+            FLOW = {"COMMON_SKILL_CHANGE_START": "COMMON_SKILL_CHANGE_START_CHECK",
+                    "COMMON_SKILL_CHANGE_START_CHECK": "COMMON_SKILL_CHANGE_POKEMON_SELECT",
+                    "COMMON_SKILL_CHANGE_POKEMON_SELECT": "COMMON_SKILL_CHANGE_SKILL_WINDOW_OPEN",
+                    "COMMON_SKILL_CHANGE_SKILL_WINDOW_OPEN": "COMMON_SKILL_CHANGE_SKILL_WINDOW_CHTARGET1",
+                    "COMMON_SKILL_CHANGE_SKILL_WINDOW_CHTARGET1": "COMMON_SKILL_CHANGE_SKILL_WINDOW_CHTARGET2",
+                    "COMMON_SKILL_CHANGE_SKILL_WINDOW_CHTARGET2": "COMMON_SKILL_CHANGE_SKILL_WINDOW_CLOSE",
+                    "COMMON_SKILL_CHANGE_SKILL_WINDOW_CLOSE": "COMMON_SKILL_CHANGE_END",
+                    "COMMON_SKILL_CHANGE_END": "COMMON_SKILL_CHANGE_START"}
+
+            def __init__(self):
+                self.common_skill_change_current_state = "COMMON_SKILL_CHANGE_START"
+                self.swaps = []
+
+            def image_check(self, name):
+                return name == "POKEMON_ZA_SKILL_PAGE_WINDOW" and page_visible
+
+            def wait(self, seconds):
+                clock.now += seconds
+
+            def ZA_common_skill_change_function(self, slot, target1, target2):
+                state = self.common_skill_change_current_state
+                if state == "COMMON_SKILL_CHANGE_SKILL_WINDOW_CHTARGET1":
+                    self.swaps.append((slot, target1, target2))
+                self.common_skill_change_current_state = self.FLOW[state]
+                return self.common_skill_change_current_state
+
+            def run(self, state, limit=40):
+                states = [state]
+                for _ in range(limit):
+                    nxt = getattr(self, "_" + states[-1].lower())()
+                    if nxt != states[-1]:
+                        states.append(nxt)
+                        if nxt in ("1_STORY_HOTEL_Z_MOVE13", "1_STORY_OUT_HOTEL_Z_10"):
+                            return states
+                return states
+
+        for name in self.NAMES:
+            setattr(Command, name, namespace[name])
+        for node in source_class.body:
+            if (isinstance(node, ast.Assign) and len(node.targets) == 1
+                    and getattr(node.targets[0], "id", "").startswith("ZA_SKILL_PAGE_")):
+                setattr(Command, node.targets[0].id, ast.literal_eval(node.value))
+        return Command()
+
+    def _frame(self, name):
+        return cv2.imread(os.path.join(self.FIXTURES, name))
+
+    def test_water_move_slot_is_read_from_the_move_page(self):
+        self.assertEqual(self._command(self._frame("skill_page_before_swap.jpg")).ZA_skill_page_water_slot(), "Y")
+        self.assertEqual(self._command(self._frame("skill_page_after_swap.jpg")).ZA_skill_page_water_slot(), "B")
+        english = cv2.imread(os.path.join(os.path.dirname(__file__), "fixtures", "za_supplemental_eng",
+                                          "skill_page_list_cursor.jpg"))
+        self.assertEqual(self._command(english).ZA_skill_page_water_slot(), "Y")   # 文字は見ない
+        # 技の変更ページが出ていない時（X メニューのポケモンの画面など）は読まない
+        self.assertIsNone(self._command(self._frame("pokemon_page_moves.jpg"),
+                                        page_visible=False).ZA_skill_page_water_slot())
+
+    def test_swap_runs_when_water_gun_is_still_on_y(self):
+        for start, expected in (
+                ("1_STORY_HOTEL_Z_SKILL_CHANGE1",
+                 ["1_STORY_HOTEL_Z_SKILL_CHANGE1", "1_STORY_HOTEL_Z_SKILL_CHANGE2", "1_STORY_HOTEL_Z_MOVE13"]),
+                ("1_STORY_WANINOKO_SKILL_CHANGE1",
+                 ["1_STORY_WANINOKO_SKILL_CHANGE1", "1_STORY_WANINOKO_SKILL_CHANGE2", "1_STORY_OUT_HOTEL_Z_10"])):
+            with self.subTest(start=start):
+                command = self._command(self._frame("skill_page_before_swap.jpg"))
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(command.run(start), expected)
+                self.assertEqual(command.swaps, [(1, "Y", "B"), (1, "X", "A")])
+
+    def test_swap_is_skipped_when_water_gun_is_already_on_b(self):
+        for start, end in (("1_STORY_HOTEL_Z_SKILL_CHANGE1", "1_STORY_HOTEL_Z_MOVE13"),
+                           ("1_STORY_WANINOKO_SKILL_CHANGE1", "1_STORY_OUT_HOTEL_Z_10")):
+            with self.subTest(start=start):
+                command = self._command(self._frame("skill_page_after_swap.jpg"))
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(command.run(start), [start, end])
+                self.assertEqual(command.swaps, [])            # 2回目の入れ替えで元に戻さない
+                self.assertEqual(command.common_skill_change_current_state, "COMMON_SKILL_CHANGE_START")
+
+
 class ZaThirdBattleSkillOrderTests(unittest.TestCase):
     """3rdバトル: 技の入れ替えをバトル前へ移し、A/Bで攻撃。Lv.判定の救済は3rd専用。"""
 
@@ -46958,15 +47827,12 @@ class ZaThirdBattleSkillOrderTests(unittest.TestCase):
         functions = self._functions()
         self.assertIn("1_STORY_HOTEL_Z_SKILL_CHANGE1", self._returns(functions["_1_story_hote_z_move12"]))
         self.assertNotIn("1_STORY_HOTEL_Z_MOVE13", self._returns(functions["_1_story_hote_z_move12"]))
-        self.assertIn("1_STORY_HOTEL_Z_SKILL_CHANGE2", self._returns(functions["_1_story_hotel_z_skill_change1"]))
         self.assertIn("1_STORY_HOTEL_Z_MOVE13", self._returns(functions["_1_story_hotel_z_skill_change2"]))
-        # 以前の入れ替え位置（Z_9の後）は通過するだけ（2回入れ替えると元に戻るため）
-        self.assertIn("1_STORY_OUT_HOTEL_Z_10", self._returns(functions["_1_story_out_hotel_z_9"]))
-        for name in ("_1_story_waninoko_skill_change1", "_1_story_waninoko_skill_change2"):
-            self.assertEqual(self._returns(functions[name]), {"1_STORY_OUT_HOTEL_Z_10"}, name)
-            self.assertFalse([node for node in ast.walk(functions[name])
-                              if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-                              and node.func.attr == "ZA_common_skill_change_function"], name)
+        # 以前の入れ替え位置（Z_9の後）では、入れ替え済みかを確かめ直す（済みなら入れ替えない。
+        # ZaWaninokoSkillSwapCheckTests）。リセットで入れ替えが消えたままホルビーまで進んでいた
+        # 2026-11-15 ユーザー指定: 入れ替えはホテルZの中で済ませる（リセットも入れ替えの Step へ戻す）ので、門の前の後は確かめない
+        self.assertEqual(self._returns(functions["_1_story_out_hotel_z_9"]),
+                         {"1_STORY_OUT_HOTEL_Z_10", "1_STORY_OUT_HOTEL_Z_9"})
 
     def test_third_battle_attacks_with_a_and_b_only(self):
         call = self._template_calls(self._functions()["_1_story_third_battle"])[0]
@@ -47008,6 +47874,9 @@ class ZaThirdBattleSkillOrderTests(unittest.TestCase):
 
             def press(self, *_args, **_kwargs):
                 pass
+
+            def ZA_move(self, *_args, **_kwargs):   # ダッシュ移動モード（2026-11-15）の移動
+                return "walk"
 
         # 2匹目と戦闘中（Lv.は外れても FIELD 無し＋戦闘中の手持ち表示）→ A/B 攻撃
         fighting = Command({"POKEMON_ZA_BATTLE"})

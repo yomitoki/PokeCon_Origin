@@ -86,8 +86,10 @@ class GuiSettings:
         self.baud_rate = tk.IntVar(value=self.setting["General Setting"].getint("baud_rate"))
         self.fps = tk.StringVar(value=self.setting["General Setting"]["fps"])
         self.show_size = tk.StringVar(value=self.setting["General Setting"].get("show_size"))
-        self.preview_auto_fit = self.setting.getboolean(
-            "General Setting", "preview_auto_fit", fallback=True)
+        # 2026-11-03 ユーザー指示: プレビューの自動フィットは既定で外す。以前の preview_auto_fit（既定 True）は
+        # 引き継がず、新しいキー preview_auto_follow（既定 False）だけを読む。
+        self.preview_auto_follow = self.setting.getboolean(
+            "General Setting", "preview_auto_follow", fallback=False)
         self.last_active_preview_full_fps = self.setting.getboolean(
             "General Setting", "last_active_preview_full_fps", fallback=False)
         self.resource_control_enabled = self.setting.getboolean(
@@ -249,6 +251,11 @@ class GuiSettings:
         self.record_min_free_gb = self.setting.getfloat("Recording", "min_free_gb", fallback=5.0)
         self.record_max_disk_usage_percent = self.setting.getfloat(
             "Recording", "max_disk_usage_percent", fallback=95.0)
+        # 2026-11-21: PokeCon のあるドライブの空きがこれ未満になったらポップアップで知らせる（止めない。0 で無効）
+        self.tool_drive_warn_free_gb = self.setting.getfloat(
+            "Recording", "tool_drive_warn_free_gb", fallback=10.0)
+        # 録画の時間保持: この時間より古い録画フォルダーを起動時と Commands 停止時に削除（0 で無効）
+        self.record_retention_hours = self.setting.getfloat("Recording", "retention_hours", fallback=3.0)
         self.record_variable_command = self.setting.get("Recording", "variable_command", fallback="")
         self.record_variable_name = self.setting.get("Recording", "variable_name", fallback="current_step")
         self.record_variable_start = self.setting.get("Recording", "variable_start", fallback="")
@@ -483,6 +490,7 @@ class GuiSettings:
             "interval": "0.5", "release_seconds": "1.0", "roi": "0,0,0,0", "debug": False,
             "trigger_rules": "[]", "cleanup_rules": "[]", "minimum_duration": "0",
             "min_free_gb": "5.0", "max_disk_usage_percent": "95.0",
+            "tool_drive_warn_free_gb": "10.0",
             "variable_command": "", "variable_name": "current_step",
             "variable_start": "", "variable_stop": "", "variable_rules": "[]",
         }
@@ -526,7 +534,7 @@ class GuiSettings:
             "baud_rate": self.baud_rate.get(),
             "fps": self.fps.get(),
             "show_size": self.show_size.get(),
-            "preview_auto_fit": getattr(self, "preview_auto_fit", True),
+            "preview_auto_follow": getattr(self, "preview_auto_follow", False),
             "last_active_preview_full_fps": self.last_active_preview_full_fps,
             "is_show_realtime": self.is_show_realtime.get(),
             "is_show_value": self.is_show_value.get(),
@@ -639,6 +647,8 @@ class GuiSettings:
             "minimum_duration": self.record_minimum_duration,
             "min_free_gb": self.record_min_free_gb,
             "max_disk_usage_percent": self.record_max_disk_usage_percent,
+            "tool_drive_warn_free_gb": getattr(self, "tool_drive_warn_free_gb", 10.0),
+            "retention_hours": getattr(self, "record_retention_hours", 3.0),
             "variable_command": self.record_variable_command,
             "variable_name": self.record_variable_name,
             "variable_start": self.record_variable_start,
