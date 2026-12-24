@@ -204,6 +204,7 @@ class GuiSettings:
         self.right_panel_count = self.setting["Output"].get("right_panel_count", "2")
         self.side_width_balance = self.setting["Output"].get("side_width_balance", "50")
         self.show_software_controller = self.setting["Output"].getboolean("show_software_controller", True)
+        self.graphic_both_sides = self.setting["Output"].getboolean("graphic_both_sides", False)
         self.audio_input = self.setting.get("Audio", "input_device", fallback="")
         self.audio_gain = self.setting.get("Audio", "gain", fallback="100")
         self.audio_filter_camera = self.setting.getboolean("Audio", "filter_camera", fallback=False)
@@ -463,6 +464,7 @@ class GuiSettings:
             "right_panel_count": "2",
             "side_width_balance": "50",
             "show_software_controller": True,
+            "graphic_both_sides": False,
         }
         self.setting["Audio"] = {
             "input_device": "", "gain": "100", "filter_camera": False,
@@ -604,6 +606,7 @@ class GuiSettings:
             "right_panel_count": self.right_panel_count,
             "side_width_balance": self.side_width_balance,
             "show_software_controller": self.show_software_controller,
+            "graphic_both_sides": self.graphic_both_sides,
         }
         self.setting["Audio"] = {
             "input_device": self.audio_input,

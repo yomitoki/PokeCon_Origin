@@ -123,7 +123,7 @@ INPUT_SET_VARIABLES = (
     # Other / output layout
     "stdout_destination", "right_frame_widget_mode", "panel_layout", "panel_sides",
     "left_panel_count", "right_panel_count", "side_width_balance",
-    "panel_ratio", "right_panel_ratio", "area_size", "show_software_controller",
+    "panel_ratio", "right_panel_ratio", "area_size", "show_software_controller", "graphic_both_sides",
     "pos_software_controller", "pos_dialogue_buttons",
 )
 

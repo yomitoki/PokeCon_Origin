@@ -23,6 +23,7 @@ class PreviewSizing:
         self.pending = None
         self.pending_force = False
         self.fitted_window = None   # 最後に合わせたときのウィンドウの (幅, 高さ)
+        self.fitted_size = None     # その時に決めた表示サイズ
         self.enabled = tk.BooleanVar(
             master=app.root, value=bool(getattr(app.settings, "preview_auto_follow", False)))
         self.label = tk.StringVar(master=app.root)
@@ -58,21 +59,71 @@ class PreviewSizing:
     def fit_once(self):
         self.schedule(force=True)
 
+    def _previews(self):
+        companion = getattr(self.app, "companion_pane", None)
+        return [self.app.preview] + ([companion.preview] if companion is not None else [])
+
+    def _available(self):
+        """映像 1 つに使える (幅, 高さ)。"""
+        app = self.app
+        # Leave room for the existing scrollable operation tabs. The
+        # preview is the only image being resized, never Camera or AVI.
+        controls_height = min(330, max(240, app.controller_nb.winfo_reqheight()))
+        header_height = app.main_panel_header_f.winfo_reqheight()
+        width = max(160, app.camera_lf.winfo_width() - 16)
+        if getattr(app, "companion_pane", None) is not None:
+            width = max(160, (width - 16) // 2)
+        return width, max(90, app.root.winfo_height() - controls_height - header_height - 60)
+
+    def chosen_by_hand(self):
+        """最後に合わせた後で、利用者が映像の大きさを変えたか。"""
+        return self.pending is None and tuple(self.app.preview.show_size) != self.fitted_size
+
+    def make_room(self):
+        """枠が増えて映像の幅が入りきらない時だけ 1 回合わせ、元の大きさ（restore に渡す）を返す。
+        入る時は何も変えず None。"""
+        self.app.root.update_idletasks()
+        companion = getattr(self.app, "companion_pane", None)
+        before = tuple(self.app.preview.show_size), companion, companion and companion.fit_area
+        room = self._available()[0] + 2     # _available は 2px 余らせている。ちょうど収まっている映像には触らない
+        if all(preview.show_size[0] <= room for preview in self._previews()):
+            return None
+        self.fit_once()
+        return before
+
+    def restore(self, before):
+        """(主画面の大きさ, 副画面, 副画面を合わせた範囲) へ戻す。主画面の大きさが None なら、選んである Show Size。
+        その後に副画面を開閉していた時と、合わせ続ける設定の時は、そこから今の画面に合わせ直して False を返す。"""
+        size, companion, area = before
+        if self.pending is not None:    # 合わせる前に外した
+            self.app.root.after_cancel(self.pending)
+            self.pending, self.pending_force = None, False
+        width, height = size or map(int, self.app.show_size.get().split("x"))
+        self.app.preview.setShowsize(height, width)
+        self.app.changeAreaSize()
+        pane = getattr(self.app, "companion_pane", None)
+        if pane is not companion or (pane is not None and area is None) or self.enabled.get():
+            if pane is not None and pane is not companion:
+                pane.first_size()
+            self.pending_force = True
+            self.fit()
+            return False
+        if companion is not None:
+            companion.fit(area)     # 「図で表示」の今の状態に合う大きさになる
+        self.label.set("取得 {}×{} / 表示 {}×{}".format(
+            *capture_frame_size(self.app.camera), *self.app.preview.show_size))
+        return True
+
     def fit(self):
         self.pending = None
         force, self.pending_force = self.pending_force, False
         app = self.app
+        if force and self.fitted_window is not None:
+            app.root.update_idletasks()     # 忙しい時は、開いた副画面や図の枠がまだ並んでいない
         source = capture_frame_size(app.camera)
-        if (force or self.enabled.get()) and app.root.winfo_width() > 100:
-            # Leave room for the existing scrollable operation tabs. The
-            # preview is the only image being resized, never Camera or AVI.
-            controls_height = min(330, max(240, app.controller_nb.winfo_reqheight()))
-            header_height = app.main_panel_header_f.winfo_reqheight()
-            available = (max(160, app.camera_lf.winfo_width() - 16),
-                         max(90, app.root.winfo_height() - controls_height - header_height - 60))
+        if (force or self.enabled.get()) and min(app.root.winfo_width(), app.camera_lf.winfo_width()) > 100:
+            available = self._available()
             companion = getattr(app, "companion_pane", None)
-            if companion is not None:
-                available = (max(160, (available[0] - 16) // 2), available[1])
             target = fit_preview_size(source, available)
             current = tuple(app.preview.show_size)
             if target != current and (force or any(
@@ -82,8 +133,9 @@ class PreviewSizing:
             if companion is not None:
                 companion.fit((app.preview.show_size[0], available[1]))
             self.fitted_window = (app.root.winfo_width(), app.root.winfo_height())
+            self.fitted_size = tuple(app.preview.show_size)
         elif force:
-            # 起動直後でウィンドウがまだ小さい: 次の機会に 1 回だけ合わせる
+            # 起動直後でウィンドウか Main Panel の配置がまだ: 次の機会に 1 回だけ合わせる
             self.pending_force = True
             self.pending = app.root.after(250, self.fit)
         self.label.set("取得 {}×{} / 表示 {}×{}".format(

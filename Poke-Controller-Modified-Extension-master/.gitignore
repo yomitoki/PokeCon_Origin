@@ -13,6 +13,9 @@ tests/*
 !tests/test_action_prompt_check.py
 !tests/test_action_prompt_debug.py
 !tests/test_absol_move23_event_heading.py
+!tests/test_graphic_output.py
+!tests/test_output_keeps_updating.py
+!tests/test_youtube_reauthorization.py
 SerialController/AiAssist/
 SerialController/Debug_A_Check/
 *.d

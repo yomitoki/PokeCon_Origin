@@ -144,14 +144,18 @@ class CommandDebugPanel(ttk.Frame):
                 and (operation != "fresh_start" or self._fresh_start_supported)
                 and callable(self._callbacks.get(operation)))
 
+    _status_updates = 0
+
     def _invoke(self, operation, *args):
+        updates = self._status_updates
         try:
             accepted = self._callbacks[operation](*args)
         except Exception as error:
             self.set_status("操作を実行できません: {}".format(error), error=True)
             return False
         if accepted is False:
-            self.set_status("操作は実行されませんでした（接続・実行状態を確認）", error=True)
+            if self._status_updates == updates:   # the host did not say why
+                self.set_status("操作は実行されませんでした（接続・実行状態を確認）", error=True)
             return False
         return True
 
@@ -200,6 +204,7 @@ class CommandDebugPanel(ttk.Frame):
         self.maximize_var.set(self._maximize_committed)
 
     def set_status(self, text, error=False):
+        self._status_updates += 1
         self.status_var.set(str(text))
         self._status_label.configure(foreground="#b42318" if error else "")
 

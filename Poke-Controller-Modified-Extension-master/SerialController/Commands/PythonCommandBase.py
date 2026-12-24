@@ -672,6 +672,7 @@ class PythonCommand(CommandBase.Command):
         self.postProcess = postProcess
         self.template_path_name = "./Template/"
         if not self.thread:
+            self._begin_graphics()
             self.thread = threading.Thread(target=self.do_safe, args=(ser,))
             self.thread.start()
 

@@ -50,6 +50,9 @@ class Command:
     # Text output is also dispatched by Window.  Commands run on worker
     # threads, so touching a Tk Text widget here can stall every GUI action.
     text_output = None
+    # The figures of this pane (GraphicOutput.GraphicModel), set by Window; a Command
+    # of the companion pane carries its own.
+    graphic_model = None
 
     def __init__(self):
         self.isRunning = False
@@ -83,6 +86,29 @@ class Command:
         dispatch = self.__dict__.get("output", Command.output)
         if dispatch is not None:
             dispatch(panel, text=text, image=image, html_path=html_path)
+
+    def show_graphic(self, name: str, value=None, **options):
+        """Draw ``value`` in the ``Graphic: ...`` side panels under ``name``.
+
+        The shape of the value picks the figure: a number, ``(done, total)``,
+        a dict (bars), a list of numbers (line), a list of rows (table) or an
+        image.  Options: ``kind``, ``unit``, ``maximum``.  ``None`` removes the
+        figure.  See ``GraphicOutput/README.md``.
+        """
+        model = self.__dict__.get("graphic_model", Command.graphic_model)
+        if model is None:
+            return
+        try:
+            model.show(name, value, **options)
+        except Exception as error:
+            # A figure must never stop the automation it describes.
+            print("show_graphic({!r}): {}".format(name, error))
+
+    def _begin_graphics(self):
+        """This Command starts now: drop the figures of the previous one."""
+        model = self.__dict__.get("graphic_model", Command.graphic_model)
+        if model is not None:
+            model.begin(getattr(self, "NAME", ""))
 
     def print_t1(self, *objects: object, sep: str = " ", end: str = "\n"):
         """
@@ -121,10 +147,11 @@ class Command:
     def print_t(self, *objects: object, sep: str = " ", end: str = "\n"):
         """
         標準出力先として割り当てられていない方のログ画面に文字列を出力する
+        （標準出力先が Output#3・#4 の時は Output#1）
         """
         if self.stdout_destination == "1":
             self.print_t2(*objects, sep=sep, end=end)
-        elif self.stdout_destination == "2":
+        else:
             self.print_t1(*objects, sep=sep, end=end)
 
     def print_ts(self, *objects: object, sep: str = " ", end: str = "\n"):
@@ -135,6 +162,8 @@ class Command:
             self.print_t1(*objects, sep=sep, end=end)
         elif self.stdout_destination == "2":
             self.print_t2(*objects, sep=sep, end=end)
+        else:
+            self.print_tbs("a", *objects, sep=sep, end=end)
 
     def print_t1b(self, mode, *objects: object, sep: str = " ", end: str = "\n"):
         """
@@ -185,11 +214,12 @@ class Command:
     def print_tb(self, mode, *objects: object, sep: str = " ", end: str = "\n"):
         """
         標準出力先として割り当てられていない方のログ画面に文字列を出力する
+        （標準出力先が Output#3・#4 の時は Output#1）
         mode: ['w'/'a'/'d'] 'w'上書き, 'a'追記, 'd'削除
         """
         if self.stdout_destination == "1":
             self.print_t2b(mode, *objects, sep=sep, end=end)
-        elif self.stdout_destination == "2":
+        else:
             self.print_t1b(mode, *objects, sep=sep, end=end)
 
     def print_tbs(self, mode, *objects: object, sep: str = " ", end: str = "\n"):
@@ -201,6 +231,12 @@ class Command:
             self.print_t1b(mode, *objects, sep=sep, end=end)
         elif self.stdout_destination == "2":
             self.print_t2b(mode, *objects, sep=sep, end=end)
+        else:
+            dispatch = self.__dict__.get("text_output", Command.text_output)
+            if dispatch is not None:
+                dispatch("Output#" + self.stdout_destination, mode, sep.join(map(str, objects)) + end)
+            elif mode != "d":
+                print(*objects, sep=sep, end=end)
 
     def dialogue(self, title: str, message: int | str | list, desc: str = None, need: type = list) -> list | dict:
         """

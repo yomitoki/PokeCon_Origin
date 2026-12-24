@@ -233,6 +233,19 @@ class CommandDebugPanelTests(unittest.TestCase):
         self.assertFalse(self.panel._busy)
         self.assertIn("実行されません", self.panel.status_var.get())
 
+    def test_the_hosts_reason_for_a_refusal_stays_readable(self):
+        # 2026-12-23 F191: the fixed sentence used to replace the reason the host had just shown.
+        def refuse(*_args):
+            self.panel.set_status("Serial接続を確認してください", error=True)
+            return False
+        self.panel._callbacks["pulse"] = refuse
+        for _ in range(2):      # the same reason twice in a row, too
+            self.assertFalse(self.panel._dispatch_pulse("A"))
+            self.assertEqual(self.panel.status_var.get(), "Serial接続を確認してください")
+        self.panel._callbacks["pulse"] = lambda *_args: False
+        self.assertFalse(self.panel._dispatch_pulse("A"))
+        self.assertEqual(self.panel.status_var.get(), "操作は実行されませんでした（接続・実行状態を確認）")
+
     def test_success_callback_status_is_not_overwritten(self):
         self.panel._callbacks["capture"] = lambda: self.panel.set_status("保存済み")
         self.assertTrue(self.panel._dispatch_capture())

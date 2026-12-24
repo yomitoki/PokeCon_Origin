@@ -181,15 +181,21 @@ class CommandQuickRun(ttk.LabelFrame):
             self.host.show_dialog()
         return False
 
+    def start_accepted(self, action):
+        """確認済みの Start。この1回だけ、Start時の画面を出し直さない（始まらずに戻った時も、次はまた出す）。"""
+        self._dialog_accepted = True
+        try:
+            action()
+        finally:
+            self._dialog_accepted = False
+
     def confirm(self, message, action):
         self.confirm_text.set(message)
         def accepted():
             self.confirmation.pack_forget()
-            # 確認済みの Start では、Start時の画面を出し直さない
-            self._dialog_accepted = True
             if self._in_dialog():
                 self.host.hide_dialog()
-            action()
+            self.start_accepted(action)
         self.confirm_button.configure(command=accepted)
         self.confirmation.pack(fill="x", padx=5, pady=4)
         if self._in_dialog():
@@ -1035,9 +1041,8 @@ class CommandStartPanelHost(ttk.Frame):
             pass
 
     def accept_dialog(self):
-        self.panel._dialog_accepted = True
         self.hide_dialog()
-        self.app.startPlay()
+        self.panel.start_accepted(self.app.startPlay)
 
     def cancel_dialog(self):
         self.panel._dialog_accepted = False

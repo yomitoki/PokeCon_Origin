@@ -12,6 +12,7 @@ from CaptureGeometry import capture_frame_size, fit_preview_size
 from Commands.PythonCommandBase import ImageProcPythonCommand
 from Commands.Sender import Sender
 from Commands.Keys import KeyPress, SendFormat, controller_3ds_mode, normalize_serial_data_format_name
+from GraphicOutput import COMPANION as GRAPHIC_COMPANION, CommandFeed, GraphicView
 from GuiAssets import CaptureArea, ControllerGUI
 from InputSetRuntimeRegistry import canonical_device_key
 from ManualInputTarget import (COMPANION as MANUAL_INPUT_COMPANION, MAIN as MANUAL_INPUT_MAIN,
@@ -26,6 +27,8 @@ from WindowsAudioIdentity import usb_connection_token
 
 PANE_LOG = PaneLogRouting.COMPANION_PANE
 LOG_KEEP_LINES = 3000
+GRAPHIC_HEIGHT = 170   # px: ログの所に図を出す時の高さ
+FIRST_SIZE = 480, 270   # px: 開いた直後の映像の大きさ。すぐ後に、画面に1回合わせる
 OPERATION_FPS = 30
 # 2026-12-19 F159: Command の実行中に再接続するとき、ポートを差し替える前に Command の送信（1パケット）の
 # 終わりを待つ上限（秒）。抜けたポートへの書き込みで止まっていても、この後は差し替える。
@@ -165,15 +168,17 @@ def list_capture_devices():
             in enumerate(DsDevice.GetDevicesOfCat(FilterCategory.VideoInputDevice))}
 
 
-def bind_companion_command(command, camera, preview, output, text_output):
+def bind_companion_command(command, camera, preview, output, text_output, feed=None):
     # Instance attributes isolate the old class defaults. Main Commands can
     # pause/stop or change their output widgets without affecting this pane.
     command.camera = camera
     command.gui = preview
     command.canvas = preview
-    command.output = output
-    command.text_output = text_output
-    command.image_detection_event = lambda *args, **kwargs: None
+    command.output = output if feed is None else feed.output
+    command.text_output = text_output if feed is None else feed.text_output
+    # この画面の図の材料（主画面の図には混ぜない）。
+    command.image_detection_event = (lambda *args, **kwargs: None) if feed is None else feed.detection
+    command.graphic_model = None if feed is None else feed.model
     command.isPause = False
     command.isGuide = False
     command.isSimilarity = False
@@ -536,6 +541,10 @@ class CompanionPane:
         self._stdout_pending = []
         self.log_views = []
         self.log_window = None
+        # 2026-12-23 F183: この画面の Command の出力を図でも出す（主画面の枠「Graphic: 副画面」と、下のログの所）。
+        self.feed = CommandFeed(app.graphic_models[GRAPHIC_COMPANION], self.output, self.text_output)
+        self.feed.model.begin()
+        self.fit_area = None        # 最後に合わせた範囲 (幅, 高さ)
         PaneLogRouting.register_sink(PANE_LOG, self._queue_stdout)
         self.frame = ttk.LabelFrame(app.camera_lf, text="副画面（最大2画面）")
         self.frame.grid(row=2, column=4, columnspan=3, sticky="n", padx=4)
@@ -558,7 +567,7 @@ class CompanionPane:
         self.reconnect_button.pack(side="left")
         ttk.Button(row, text="閉じる", command=self.close).pack(side="left")
         self.preview = CaptureArea(self.camera, 60, "Default", self.show,
-                                   KeyPress(self.sender, priority=True), self.frame, 480, 270)
+                                   KeyPress(self.sender, priority=True), self.frame, *FIRST_SIZE)
         self.preview.pack()
         self.preview.set_render_priority_provider(lambda: (False, False, False))
         self.preview.set_resource_multiplier_provider(lambda: 1.0)
@@ -626,6 +635,9 @@ class CompanionPane:
         ttk.Button(fps_row, text="ログファイル", command=self.open_log_file).pack(side="right")
         ttk.Button(fps_row, text="ログ別窓", command=self.open_log_window).pack(side="right")
         ttk.Button(fps_row, text="ログ消去", command=self.clear_log).pack(side="right")
+        self.show_graphic = tk.BooleanVar(master=self.root, value=False)
+        ttk.Checkbutton(fps_row, text="図で表示", variable=self.show_graphic,
+                        command=self.toggle_graphic).pack(side="right", padx=3)
         ttk.Label(self.frame, text="副画面の操作は上のCommands／Controller、またはPC操作の送り先を副画面に。",
                   wraplength=470).pack(anchor="w")
         ttk.Label(self.frame, textvariable=self.status, wraplength=470).pack(anchor="w")
@@ -637,12 +649,30 @@ class CompanionPane:
         log_scroll.pack(side="right", fill="y")
         self.log.pack(side="left", fill="x", expand=True)
         self.log_views.append(self.log)
+        self.log_body = log_body
+        self.graphic_view = GraphicView(self.frame, self.feed.model, status=lambda: (
+            getattr(self.command, "NAME", ""), self.command_running()))
+        self.graphic_view.canvas.configure(height=GRAPHIC_HEIGHT)
         app.preview.grid_configure(columnspan=3, sticky="n")
         self.refresh_commands()
         self.preview.startCapture()
         self.poll_id = self.root.after(250, self.poll)
 
+    def toggle_graphic(self):
+        """下のログの所に図を出す／ログに戻す（ログは図の間も溜まり続ける）。"""
+        shown, hidden = ((self.graphic_view, self.log_body) if self.show_graphic.get()
+                         else (self.log_body, self.graphic_view))
+        hidden.pack_forget()
+        shown.pack(fill="x")
+        if self.fit_area is not None:
+            self.fit(self.fit_area)
+
+    def first_size(self):
+        """映像を、開いた直後の大きさにする（この後の合わせが、開いた時と同じ結果になる）。"""
+        self.preview.setShowsize(FIRST_SIZE[1], FIRST_SIZE[0])
+
     def fit(self, primary_size):
+        self.fit_area = primary_size
         # 2026-11-18: keep the long-standing 180px and add only the new PC操作 /
         # 操作記録 rows, so the companion preview keeps its former size otherwise.
         added = 0
@@ -651,6 +681,8 @@ class CompanionPane:
                 added += int(row.winfo_reqheight()) + 3
             except (tk.TclError, TypeError, ValueError):
                 pass
+        if self.show_graphic.get():
+            added += max(0, GRAPHIC_HEIGHT - self.log.winfo_reqheight())
         reserve = 180 + added
         size = fit_preview_size(capture_frame_size(self.camera),
                                 (primary_size[0], max(90, primary_size[1] - reserve)))
@@ -1245,7 +1277,7 @@ class CompanionPane:
             else:
                 command = cls()
             bind_companion_command(command, self.camera, self.preview,
-                                   self.output, self.text_output)
+                                   self.output, self.text_output, getattr(self, "feed", None))
             if run_config is not None:
                 # Before the start confirmation, like the main window (its Step is applied first).
                 apply_start_run_config(command, run_config)
@@ -1853,6 +1885,9 @@ class CompanionPane:
     # ------------------------------------------------ 副画面のログ（2026-11-18）
     def _queue_stdout(self, text):
         """Any thread: raw stdout text of this pane's Command (PaneLogRouting sink)."""
+        feed = getattr(self, "feed", None)
+        if feed is not None:
+            feed.model.feed(text)
         with self._stdout_lock:
             self._stdout_pending.append(str(text))
             if len(self._stdout_pending) > 20000:
@@ -2165,11 +2200,13 @@ class CompanionPane:
         if manual_input is not None:
             manual_input.pane_closed(self)
         self.app.preview.grid_configure(columnspan=7, sticky=tk.NSEW)
+        self.app.companion_graphics_changed()
         self.app.preview_sizing.fit_once()
 
 
 def open_companion(app):
     if getattr(app, "companion_pane", None) is None:
         app.companion_pane = CompanionPane(app)
+        app.companion_graphics_changed()
         # 2026-11-03 ユーザー指示: 自動フィットのチェックは勝手に入れない。開いたときに 1 回だけ合わせる。
         app.preview_sizing.fit_once()
