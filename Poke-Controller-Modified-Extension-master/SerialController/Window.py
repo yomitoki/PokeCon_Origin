@@ -107,7 +107,9 @@ from YouTubeArchive import (COMMANDS_VIDEO_MODE_CHOICES,
                             COMMANDS_VIDEO_MODE_COMPOSITE,
                             COMMANDS_VIDEO_MODE_POKECON_WINDOW,
                             COMMANDS_VIDEO_MODE_VIDEO_ONLY,
-                            authorize_installed_app, channel_profile_names,
+                            YouTubeAuthorizationCancelled, YouTubeClientRejected,
+                            authentication_blocks, authorize_installed_app,
+                            channel_profile_names,
                             cancel_upload_job,
                             channel_store_path, commands_video_mode_label,
                             completed_upload_has_remote_proof,
@@ -118,8 +120,10 @@ from YouTubeArchive import (COMMANDS_VIDEO_MODE_CHOICES,
                             _upload_job_identity_error,
                             _upload_job_schema_error,
                             load_channel_store, normalize_commands_video_mode,
+                            reauthorize_profile,
                             release_upload_job_local_commit,
                             remove_channel_profile, set_default_channel_profile,
+                            repaired_profiles,
                             resume_upload_jobs_for_profile,
                             upload_job_is_actionable, upload_queue_dir)
 from CommandRecoveryScripts import (CommandRecoveryExecutor,
@@ -230,6 +234,9 @@ from Keyboard import SwitchKeyboardController
 from ManualInputTarget import (ManualInputTarget, PcOperationPanel,
                                MAIN as MANUAL_INPUT_MAIN, COMPANION as MANUAL_INPUT_COMPANION)
 from PaneLogRouting import route_stdout as route_pane_stdout
+from GraphicOutput import (COMPANION as GRAPHIC_COMPANION, MAIN as GRAPHIC_MAIN,
+                           PANEL_CONTENTS as GRAPHIC_PANEL_CONTENTS, CommandFeed, GraphicModel, GraphicView,
+                           both_sides_layout, panel_photo)
 from LineNotify import Line_Notify
 from DiscordNotify import Discord_Notify
 from ExternalTools import SocketCommunications, MQTTCommunications
@@ -308,6 +315,13 @@ def _youtube_queue_recording_window(job, metadata):
     return started or "-", ended or "-", duration
 
 
+OUTPUT_NAMES = ("Output#1", "Output#2", "Output#3", "Output#4")
+RESULT_CONTENTS = ("Image", "HTML", "Analysis")
+PANEL_CONTENTS = ("Disabled", *("Log: " + output for output in OUTPUT_NAMES), *RESULT_CONTENTS,
+                  *GRAPHIC_PANEL_CONTENTS)
+GRAPHIC_SIDE_WIDTH = 285   # px: 「両側に図」の時の、左右の枠の最小の幅
+
+
 class PokeControllerApp:
     def __init__(self, master=None, profile="default", start_maximized=False,
                  restart_state=None):
@@ -334,6 +348,7 @@ class PokeControllerApp:
         self._restart_needs_start_confirmation = bool(restart_state)
         self._main_thread = threading.current_thread()
         self._gui_action_queue = queue.Queue()
+        self._view_updates = queue.SimpleQueue()    # 表示だけの更新（_drain_output_views が行う）
         # Claude Code control bridge (ExternalControlBridge).  Created here, before
         # any widget, with its enable-request poll and its own Tk pump: Tk keeps
         # servicing `after` timers inside wait_window and native message boxes, so
@@ -593,6 +608,21 @@ class PokeControllerApp:
             value="FPS 入力測定中 / 表示測定中")
         Command.app_name = f"{Constant.NAME} ver.{Constant.VERSION}"
         Command.profilename = profile
+        # 2026-12-23 F183: Commands の出力から作る図（画面ごと）。枠「Graphic: …」が描く。
+        self.graphic_models = {GRAPHIC_MAIN: GraphicModel(), GRAPHIC_COMPANION: GraphicModel()}
+        self.graphic_views = {}
+        self._graphic_turn = 0
+        self._graphic_steps = None      # 図の更新の途中（_graphic_work）
+        self._graphic_began = 0.0
+        self._graphic_error = ""
+        self._graphic_sides = (False, False)    # 左・右に図を出しているか
+        self._graphic_sizes_before = None
+        # 左右の2段の枠を合わせた映像の高さと、その時（図が出た時）の映像の大きさ。held の間は合わせ直さない。
+        self._logs_height, self._logs_video, self._logs_held = 0, None, False
+        self._output_homes = {}
+        self._last_results = {}     # 出力の名前 -> 最後の画像と、Image・HTML・Analysis の最後の文字
+        self._shown_contents = {}   # 枠 -> (割り当てた内容, その内容が今この枠に届くか)
+        self._output_image_error = ""
 
         """
         ここから
@@ -1012,6 +1042,7 @@ class PokeControllerApp:
                                                     textvariable=self.area_capture_output_target)
         self.area_capture_output_cb.grid(column=1, row=1, padx=5, pady=2, sticky="w")
         self.area_capture_output_cb.bind("<<ComboboxSelected>>", self.select_area_capture_preview)
+        self._keep_value_on_wheel(self.area_capture_output_cb)
         ttk.Label(self.area_capture_lf, text="Arrow move(px):").grid(column=2, row=1, padx=5, pady=2, sticky="e")
         self.area_capture_step = tk.IntVar(value=5)
         ttk.Spinbox(self.area_capture_lf, from_=1, to=200, textvariable=self.area_capture_step, width=5).grid(column=3, row=1, padx=5, pady=2, sticky="w")
@@ -1060,6 +1091,7 @@ class PokeControllerApp:
             values=("Output#1", "Output#2", "Output#3", "Output#4"))
         area_detection_output_cb.pack(side="left", padx=2)
         area_detection_output_cb.bind("<<ComboboxSelected>>", self.select_area_detection_output)
+        self._keep_value_on_wheel(area_detection_output_cb)
         ttk.Button(held_controls, text="DevStudio用に登録...", command=self.register_held_area_capture).pack(side="left", padx=8)
         detection_controls = ttk.Frame(self.area_capture_lf)
         detection_controls.grid(column=0, columnspan=5, row=4, padx=5, pady=2, sticky="ew")
@@ -1819,6 +1851,7 @@ class PokeControllerApp:
                                                  textvariable=self.stdout_log_target)
         self.stdout_log_target_cb.grid(column=0, columnspan=2, row=1, padx=5, pady=3, sticky="ew")
         self.stdout_log_target_cb.bind("<<ComboboxSelected>>", self.select_stdout_log_target)
+        self._keep_value_on_wheel(self.stdout_log_target_cb)
         self.stdout_destination_1_rb.grid_forget()
         self.stdout_destination_2_rb.grid_forget()
         self.outputs_stdout_dest_lf.grid(column="2", padx="5", pady="5", row="0", sticky="ew")
@@ -1859,33 +1892,31 @@ class PokeControllerApp:
         self.panel_layout_cb.bind("<<ComboboxSelected>>", self.apply_panel_assignment)
         ttk.Label(self.panel_assignment_lf, text="Left panels").grid(column=0, row=5, padx=5, pady=2, sticky="w")
         self.left_panel_count = tk.StringVar(value="2")
-        ttk.Combobox(self.panel_assignment_lf, state="readonly", values=("1", "2"), width=4,
-                     textvariable=self.left_panel_count).grid(column=1, row=5, padx=5, pady=2, sticky="w")
+        left_count_cb = ttk.Combobox(self.panel_assignment_lf, state="readonly", values=("1", "2"), width=4,
+                                     textvariable=self.left_panel_count)
+        left_count_cb.grid(column=1, row=5, padx=5, pady=2, sticky="w")
         ttk.Label(self.panel_assignment_lf, text="Right panels").grid(column=2, row=5, padx=5, pady=2, sticky="w")
         self.right_panel_count = tk.StringVar(value="2")
         right_count_cb = ttk.Combobox(self.panel_assignment_lf, state="readonly", values=("1", "2"), width=4,
                                       textvariable=self.right_panel_count)
         right_count_cb.grid(column=2, row=6, padx=5, pady=2, sticky="w")
+        for combo in (self.panel_layout_cb, left_count_cb, right_count_cb):
+            self._keep_value_on_wheel(combo)
         for variable in (self.left_panel_count, self.right_panel_count):
             variable.trace_add("write", lambda *_: self.apply_panel_assignment())
         self.show_software_controller = tk.BooleanVar(value=True)
+        self.graphic_both_sides = tk.BooleanVar(value=False)
         self.show_software_controller_cb = ttk.Checkbutton(
             self.panel_assignment_lf, text="Show software controller", variable=self.show_software_controller,
             command=self.apply_panel_assignment,
         )
         self.show_software_controller_cb.grid(column=2, row=0, padx=5, pady=3, sticky="w")
         self.panel_slots = {}
-        panel_values = ["Disabled", "Log: Output#1", "Log: Output#2", "Log: Output#3", "Log: Output#4",
-                        "Image", "HTML", "Analysis"]
         for row, (slot, label) in enumerate((("left_top", "Left / Top"), ("left_bottom", "Left / Bottom"),
                                              ("right_top", "Right / Top"), ("right_bottom", "Right / Bottom")), start=1):
             ttk.Label(self.panel_assignment_lf, text=label).grid(column=0, row=row, padx=5, pady=2, sticky="w")
-            value = tk.StringVar(value="Disabled")
-            combo = ttk.Combobox(self.panel_assignment_lf, state="readonly", values=panel_values,
-                                 textvariable=value, width=14)
-            combo.grid(column=1, row=row, padx=5, pady=2)
-            combo.bind("<<ComboboxSelected>>", self.apply_panel_assignment)
-            self.panel_slots[slot] = value
+            self.panel_slots[slot] = value = tk.StringVar(value="Disabled")
+            self._panel_content_combobox(self.panel_assignment_lf, value).grid(column=1, row=row, padx=5, pady=2)
         ttk.Label(self.panel_assignment_lf, text="Top / bottom ratio").grid(column=2, row=1, padx=5)
         self.panel_assignment_ratio_scale = ttk.Scale(
             self.panel_assignment_lf, from_=10, to=90, variable=self.panel_ratio,
@@ -2154,7 +2185,10 @@ class PokeControllerApp:
         self.area_capture_inline = {}
         self.area_capture_inline_zoom = {}
         self.area_capture_drag = {}
-        self.base_text_areas = (self.text_area_1, self.text_area_2)
+        # 枠に割り当てていない Output#1〜#4 の文字を溜める所（画面には出さない）。2026-12-23 F187
+        self.unassigned_output_texts = {
+            output: tk.Text(self.output_area_f, height=1, width=1, undo=False, state="disabled")
+            for output in OUTPUT_NAMES}
         self.softcon_frame = ttk.LabelFrame(self.output_area_f, relief=tk.GROOVE)
         self.softcon_frame.configure(text="Software-Controller")
         self.softcon_left_frame = tk.Frame(self.softcon_frame, bg="#56CCF2")
@@ -2522,6 +2556,7 @@ class PokeControllerApp:
         self.right_panel_count.set(self.settings.right_panel_count)
         self.side_width_balance.set(self.settings.side_width_balance)
         self.show_software_controller.set(self.settings.show_software_controller)
+        self.graphic_both_sides.set(self.settings.graphic_both_sides)
         self.video_source.set(self.settings.video_source)
         self._set_window_capture_mode(
             getattr(self.settings, "window_capture_mode", "client"), apply_camera=False)
@@ -2852,6 +2887,7 @@ class PokeControllerApp:
         self.toggle_pc_gamepad_input()
         self.root.after(1000, self.preview_area_capture)
         self.root.after(50, self._drain_gui_actions)
+        self.root.after(50, self._drain_output_views)
         # 2026-11-21: PokeCon のあるドライブの空きを定期的に見て、少なければ知らせるだけ（止めない）
         self.root.after(self.TOOL_DRIVE_FIRST_CHECK_MS, self._check_tool_drive_space)
         # Audio devices have now been enumerated and the GUI is ready.  Use
@@ -2863,9 +2899,13 @@ class PokeControllerApp:
 
         # キャンバスに自動化スクリプトからアクセスできるようにする。
         Command.canvas = self.preview
-        Command.output = self.show_output
-        Command.text_output = self._queue_command_text_output
-        Command.image_detection_event = self.receive_image_detection_event
+        feed = CommandFeed(self.graphic_models[GRAPHIC_MAIN], self.show_output,
+                           self._queue_command_text_output, self.receive_image_detection_event)
+        Command.output = feed.output
+        Command.text_output = feed.text_output
+        Command.image_detection_event = feed.detection
+        Command.graphic_model = feed.model
+        self.root.after(self.GRAPHIC_REFRESH_MS, self._refresh_graphics)
 
         self.show_size_tmp = self.show_size_cb["values"].index(self.show_size_cb.get())
         self.preview_sizing = PreviewSizing(self)
@@ -2875,6 +2915,8 @@ class PokeControllerApp:
         from EventClipUI import open_event_clips
         ttk.Button(self.preview_status_f, text="条件クリップ",
                    command=lambda: open_event_clips(self)).pack(side="left", padx=3)
+        ttk.Checkbutton(self.preview_status_f, text="両側に図", variable=self.graphic_both_sides,
+                        command=self.apply_panel_assignment).pack(side="left", padx=3)
         self.root.bind("<Key-F5>", self.ReloadCommandWithF5)
         self._logger.debug("Bind F5 key to reload commands")
         self.root.bind("<Key-F6>", self.StartCommandWithF6)
@@ -3599,13 +3641,22 @@ class PokeControllerApp:
         self.area_capture_detection_scope.set("別指定ROI")
 
     def select_area_detection_output(self, *event):
+        """検知の結果を出す Output の枠を用意する（出力先を選んだ時と、検知テストの開始）。
+
+        テストの開始で並びを変えるのは、どの枠にも無い時だけ。隠した枠は開かず、範囲キャプチャに使っている枠も取らない。
+        """
         output = self.area_capture_detection_output.get()
-        logical_output = "Log: " + output
-        if any(value.get() == logical_output for value in self.panel_slots.values()):
+        preferred = self._output_slot(output)
+        if preferred is None:
+            preferred = {"Output#1": "right_top", "Output#2": "right_bottom",
+                         "Output#3": "left_top", "Output#4": "left_bottom"}.get(output, "right_bottom")
+            if not event and preferred == self._area_capture_preview_slot():
+                return
+            self.panel_slots[preferred].set("Log: " + output)
+        elif not event or self._slot_enabled(preferred):
             return
-        preferred = {"Output#1": "right_top", "Output#2": "right_bottom",
-                     "Output#3": "left_top", "Output#4": "left_bottom"}.get(output, "right_bottom")
-        self.panel_slots[preferred].set(logical_output)
+        if preferred.endswith("bottom"):
+            (self.left_panel_count if preferred.startswith("left") else self.right_panel_count).set("2")
         if preferred.startswith("left"):
             if self.panel_sides.get() == "Right side only":
                 self.panel_sides.set("Both sides")
@@ -3735,7 +3786,6 @@ class PokeControllerApp:
         stats["matched"] = matched
         message = self._format_held_area_capture_stats("検知中", threshold)
         self.area_capture_status.set("継続検知中: {:.6f} / {}回".format(score, stats["count"]))
-        self.select_area_detection_output()
         self.show_output(self.area_capture_detection_output.get(), text=message)
         if hasattr(self, "preview"):
             template_height, template_width = self.area_capture_held_image.shape[:2]
@@ -3792,7 +3842,6 @@ class PokeControllerApp:
         if reason:
             message += "\n終了理由: " + reason
         self.area_capture_status.set("保持画像の継続検知を終了しました。")
-        self.select_area_detection_output()
         self.show_output(self.area_capture_detection_output.get(), text=message)
 
     def register_held_area_capture(self):
@@ -4218,15 +4267,16 @@ class PokeControllerApp:
         slot = self.area_capture_output_target.get().split(" ", 1)[0]
         if slot not in self.panel_slots:
             return
-        if self.panel_slots[slot].get().startswith("Log:"):
-            if not tkmsg.askyesno("Area Capture preview", "Assign this panel to Area Capture?\nText log output for this panel will be disabled."):
+        if self.panel_slots[slot].get() != "Image":
+            if (self.panel_slots[slot].get().startswith("Log:")
+                    and not tkmsg.askyesno("Area Capture preview", "Assign this panel to Area Capture?\nText log output for this panel will be disabled.")):
                 self.area_capture_output_target.set("")
+                self.apply_panel_assignment()
                 return
             self.panel_slots[slot].set("Image")
-            self.apply_panel_assignment()
-        elif self.panel_slots[slot].get() != "Image":
-            self.panel_slots[slot].set("Image")
-            self.apply_panel_assignment()
+            # 選択肢の表記も「(Image)」に変わる。合わせないと、並べ直しの時に選択が外れる（2026-12-24 F200）。
+            self.area_capture_output_target.set("{} (Image)".format(slot))
+        self.apply_panel_assignment()       # 前の表示先は、普通の枠に戻る
         self.preview_area_capture()
 
     def preview_area_capture(self):
@@ -4354,7 +4404,8 @@ class PokeControllerApp:
         canvas.create_image(0, 0, anchor="nw", image=tk_image, tags="area_capture")
         canvas.image = tk_image
         canvas.configure(scrollregion=(0, 0, image.width, image.height))
-        holder.pack(expand=True, fill="both", padx=5, pady=5)
+        if self._shown_panel_layout()[-1][slot] not in GRAPHIC_PANEL_CONTENTS:
+            holder.pack(expand=True, fill="both", padx=5, pady=5)
 
     def move_area_capture(self, dx, dy):
         image = getattr(self.camera, "image_bgr", None)
@@ -12119,22 +12170,21 @@ class PokeControllerApp:
         else: self.mcu_cb.set("")
 
     def assignShortcutButton(self):
-        self.assignCommand()
-        if self.cur_command is None:
+        # 選んでいる名前だけを使う。Command は作らない（実行中も押せるので、動いている物と差し替わってしまう）。
+        kind, command_box = {
+            "Python Command": ("Python", self.py_cb),
+            "Python Sample Command": ("Sample", self.sample_py_cb),
+            "Mcu Command": ("Mcu", self.mcu_cb),
+        }.get(self.command_nb.tab(self.command_nb.select(), "text"), ("", None))
+        name = command_box.get() if command_box is not None else ""
+        if not name or name not in command_box["values"]:
             return
         if self.set_shortcut_num.get() == "(select)":
             print("not select num.")
         else:
             num = int(self.set_shortcut_num.get())
-            self.shortcut_command_name[num] = self.cur_command.NAME
-
-            selected_tab = self.command_nb.tab(self.command_nb.select(), "text")
-            if selected_tab == "Python Command":
-                self.shortcut_command_class[num] = "Python"
-            elif selected_tab == "Python Sample Command":
-                self.shortcut_command_class[num] = "Sample"
-            elif selected_tab == "Mcu Command":
-                self.shortcut_command_class[num] = "Mcu"
+            self.shortcut_command_name[num] = name
+            self.shortcut_command_class[num] = kind
             if num == 1:
                 self.shortcut_1.set(self.shortcut_command_name[num][:8])
                 self.shortcut_button_1_tooltip.text = self.shortcut_command_name[num]
@@ -12167,6 +12217,13 @@ class PokeControllerApp:
                 self.shortcut_button_10_tooltip.text = self.shortcut_command_name[num]
 
     def assignCommand(self):
+        """選んでいる Command を作り直して cur_command にする。
+
+        動いている間は何もせず False を返す: 差し替えると、Stop・録画・再起動の判定が
+        動いていない方を見てしまう（2026-12-24 F199）。
+        """
+        if PokeControllerApp._command_execution_active(self):
+            return False
         # Only the selected tab participates in Start. A missing/filtered-out
         # command or a broken constructor in another tab must not prevent its
         # confirmation dialog from opening.
@@ -12211,6 +12268,8 @@ class PokeControllerApp:
         self.cur_command = command
 
     def assignShortcutCommand(self, num):
+        if PokeControllerApp._command_execution_active(self):
+            return False   # see assignCommand
         commandtype = self.shortcut_command_class[num]
         commandname = self.shortcut_command_name[num]
         commandindex = -1
@@ -12341,6 +12400,9 @@ class PokeControllerApp:
         pending_dialog = getattr(self, "_command_run_dialog", None)
         if pending_dialog is not None:
             pending_dialog.activate()
+            return
+        if PokeControllerApp._command_execution_active(self):   # F5 は、ボタンを押せない実行中も届く
+            self.show_output("Analysis", text="主画面のCommandsを停止してからReloadしてください。")
             return
         # Reload re-executes the main window's modules in place.  The companion
         # pane runs private copies (PaneCommandLoader), so its running Command
@@ -12585,7 +12647,9 @@ class PokeControllerApp:
         if _fresh_start_request is None and inline is not None:
             if not inline.capture_before_start():
                 return
-        self.assignCommand()
+        if self.assignCommand() is False:
+            self._command_debug_status("Commandsの実行中のため、開始しません", error=True)
+            return
         if self.cur_command is None:
             print("No commands have been assigned yet.")
             self._logger.info("No commands have been assigned yet.")
@@ -12600,6 +12664,9 @@ class PokeControllerApp:
         if callable(getattr(self.cur_command, "prompt_start_preview", None)):
             if not PokeControllerApp._confirm_command_start_preview(self, self.cur_command):
                 return
+        if getattr(self, "_command_debug_restart_request", None) is not None:
+            self._command_debug_status("再起動の準備中のため、開始しません", error=True)
+            return
         self._mark_active_input_set_commands_used()
 
         print(self.start_button["text"] + " " + self.cur_command.NAME)
@@ -12621,22 +12688,28 @@ class PokeControllerApp:
             self.cur_command.pause_requested = False
             self.pause_button.configure(text="Pause", command=self.pausePlay)
         try:
+            self._started_command = started_command
             self._set_command_running_ui()
             self._suspend_pc_gamepad_for_command()
             self._auto_arm_command_monitor_recording()
             self.cur_command.start(self.ser, lambda: self.stopPlayPost(started_command))
         except Exception:
-            worker = getattr(started_command, "thread", None)
-            if (_fresh_start_request is not None
-                    and (worker is None or (getattr(worker, "ident", None) is None and not worker.is_alive()))):
-                # Setup failed before any worker could consume the one-use
-                # request. Finalize a possibly armed recording with the normal
-                # cleanup path; do not leave a nonexistent worker labelled Stop.
-                started_command.__dict__.pop("_pokecon_fresh_start_requested", None)
-                self.pause_button.configure(state="disabled", text="Pause", command=self.pausePlay)
-                self.stopPlayPost(started_command)
+            self._return_to_start_if_never_ran(started_command)
             raise
         self._start_command_start_monitor(self.cur_command)
+
+    def _return_to_start_if_never_ran(self, command):
+        """Setup failed before any worker could run (or consume the one-use fresh-start request).
+
+        Finalize a possibly armed recording with the normal cleanup path; do not leave a nonexistent
+        worker labelled Stop, which no button could end (every Start since 2026-12-24 F210).
+        """
+        worker = getattr(command, "thread", None)
+        if (worker is None or (getattr(worker, "ident", None) is None and not worker.is_alive())) and not getattr(
+                command, "isRunning", False):
+            command.__dict__.pop("_pokecon_fresh_start_requested", None)
+            self.pause_button.configure(state="disabled", text="Pause", command=self.pausePlay)
+            self.stopPlayPost(command)
 
     def startShortcutPlay(self, *event, num=0):
         pending_dialog = getattr(self, "_command_run_dialog", None)
@@ -12649,6 +12722,9 @@ class PokeControllerApp:
         if (getattr(self, "_command_debug_fresh_start_request", None) is not None
                 or getattr(self, "_command_debug_fresh_start_launch", None) is not None):
             self._command_debug_status("はじめから準備中は別のShortcutを実行できません", error=True)
+            return
+        if getattr(self, "_command_debug_restart_request", None) is not None:
+            self._command_debug_status("このPokeConの再起動を待っている間はShortcutを実行できません", error=True)
             return
         if not self._commands_loaded:
             self.show_output("Analysis", text="Commandsをバックグラウンドで読み込み中です。")
@@ -12672,6 +12748,9 @@ class PokeControllerApp:
             if callable(getattr(self.cur_command, "prompt_start_preview", None)):
                 if not PokeControllerApp._confirm_command_start_preview(self, self.cur_command):
                     return
+            if getattr(self, "_command_debug_restart_request", None) is not None:
+                self._command_debug_status("再起動の準備中のため、開始しません", error=True)
+                return
             self._mark_active_input_set_commands_used()
             print(self.start_button["text"] + " " + self.cur_command.NAME)
             self._logger.info(self.start_button["text"] + " " + self.cur_command.NAME)
@@ -12680,10 +12759,15 @@ class PokeControllerApp:
             if not self._install_function_replacement_mappings(self.cur_command):
                 return
             self._install_step_debug_wrappers(self.cur_command)
-            self._set_command_running_ui()
-            self._suspend_pc_gamepad_for_command()
-            self._auto_arm_command_monitor_recording()
-            self.cur_command.start(self.ser, lambda: self.stopPlayPost(started_command))
+            try:
+                self._started_command = started_command
+                self._set_command_running_ui()
+                self._suspend_pc_gamepad_for_command()
+                self._auto_arm_command_monitor_recording()
+                self.cur_command.start(self.ser, lambda: self.stopPlayPost(started_command))
+            except Exception:
+                self._return_to_start_if_never_ran(started_command)
+                raise
             self._start_command_start_monitor(self.cur_command)
         else:
             pass
@@ -12699,13 +12783,13 @@ class PokeControllerApp:
                 "通常停止を待たず、実行中Pythonスレッドへ強制終了を送りますか？\n"
                 "処理途中のため、次回実行前にゲーム状態を確認してください。"):
             return
+        if command is not self.cur_command or not PokeControllerApp._command_execution_active(self):
+            # 確認の間に終わった。終わりの通知はもう来ないので、ここで進めると Start に戻らない（2026-12-24 F209）。
+            self.show_output("Analysis", text="Commandsはすでに終わっていたため、Force stopは送っていません。")
+            return
         self._request_command_monitor_stop_cleanup(command)
         recording_choice_deferred = self._stop_command_monitor_capture_on_request(
             command, "force_stop_requested")
-        # 録画中ならAVI/WAVをバックグラウンドで安全に閉じた直後に確認する。
-        # 録画なし／対象外なら従来どおりCommandsワーカーの終了を待たない。
-        if not recording_choice_deferred:
-            self._confirm_requested_command_monitor_stop(command)
         Command.isPause = False
         interrupted = False
         try:
@@ -12751,9 +12835,22 @@ class PokeControllerApp:
                     "Analysis",
                     text="Force stop待機中です。シリアル通信や画像処理のネイティブI/Oから戻り次第終了します。GUIは操作できます。")
         self.root.after(1500, report_if_pending)
+        # 録画中ならAVI/WAVをバックグラウンドで安全に閉じた直後に確認する。それ以外は、Stop と同じくここで確認する。
+        # 窓を開いている間に終わると Start に戻るので、この後でボタンを変えない（2026-12-24 F209）。
+        if not recording_choice_deferred:
+            self._confirm_requested_command_monitor_stop(command)
+
+    def _command_not_started(self):
+        """True while Start waits to be pressed. A new PythonCommand is already alive then (F5, Samples, the start confirmation)."""
+        try:
+            return self.start_button["text"] == "Start"
+        except (AttributeError, KeyError, TypeError):
+            return False
 
     def stopPlay(self):
         self._cancel_command_debug_pulse()
+        if PokeControllerApp._command_not_started(self):
+            return      # nothing runs, so no end notice would bring Start back from "Stopping..." (2026-12-24 F214)
         print(self.start_button["text"] + " " + self.cur_command.NAME)
         self._logger.info(self.start_button["text"] + " " + self.cur_command.NAME)
         command = self.cur_command
@@ -12787,7 +12884,10 @@ class PokeControllerApp:
         if threading.current_thread() is not self._main_thread:
             self._gui_action_queue.put(lambda: self.stopPlayPost(source_command))
             return
-        if source_command is not None and source_command is not getattr(self, "cur_command", None):
+        # 比べるのは「最後に開始した Command」。終わった後の F5・Samples などで cur_command が
+        # 作り直されていても Start に戻す。遅れて届いた、前の Command の通知だけを捨てる（2026-12-24 F199）。
+        if source_command is not None and source_command is not getattr(
+                self, "_started_command", getattr(self, "cur_command", None)):
             return
         if (getattr(self, "record_mode", None) is not None
                 and self.record_mode.get() == "CommandMonitor"
@@ -12836,11 +12936,28 @@ class PokeControllerApp:
         # 録画の時間保持: Commands 停止のたびに古い録画フォルダーを削除する
         self.root.after(2000, lambda: self._prune_old_recordings("command_stop"))
 
+    def _drain_output_views(self):
+        """Commands の出力を画面へ出す。待ち行列（_drain_gui_actions）とは別の周期で回す（2026-12-23 F154）。
+
+        待ち行列の処理が確認や知らせの窓を開いたまま戻らない間も、出力の表示は続く。
+        表示に失敗する出力が1件あっても、次の周期は必ず予約する（以前はそこで全部の表示が止まった）。
+        """
+        drains = [self._drain_pending_panel_outputs, self._drain_command_text_output]
+        while not self._view_updates.empty():      # Show Value・解析ルール・画像解析アシスト（それぞれ最大1件）
+            drains.append(self._view_updates.get_nowait())
+        for drain in drains:
+            try:
+                drain()
+            except Exception as error:
+                self._logger.warning("Output view update failed: %s", error)
+        try:
+            self.root.after(50, self._drain_output_views)
+        except tk.TclError:
+            pass   # the window is gone
+
     def _drain_gui_actions(self):
         """Run worker callbacks on Tk's thread in small bounded batches."""
         try:
-            self._drain_pending_panel_outputs()
-            self._drain_command_text_output()
             for _ in range(20):
                 try:
                     callback = self._gui_action_queue.get_nowait()
@@ -12942,6 +13059,8 @@ class PokeControllerApp:
         below so they can be read and answered with /dialogs; _exit_now stops
         it once closing is certain.
         """
+        if PokeControllerApp._drop_restart_while_commands_run(self):   # started while this waited
+            return
         clips = getattr(self, "event_clip_window", None)
         if clips is not None and clips.worker is not None and clips.worker.is_alive():
             clips.cancel.set()
@@ -13005,7 +13124,7 @@ class PokeControllerApp:
                     "Poke Controllerを終了しますか？\n\n"
                     "録画中のAVI/WAVを安全に閉じた後、PokeCon本体を終了し、"
                     "別画面でMP4をまとめて作成します。",
-                    parent=self.root):
+                    parent=self.root) or PokeControllerApp._drop_restart_while_commands_run(self):
                 self._preview_shutdown_mode = False
                 self._refresh_preview_priority_status()
                 return
@@ -13089,7 +13208,7 @@ class PokeControllerApp:
             return
         # 一度proconのスレッドを落とす
         ret = not confirm or tkmsg.askyesno("確認", "Poke Controllerを終了しますか？")
-        if not ret:
+        if not ret or PokeControllerApp._drop_restart_while_commands_run(self):
             self._preview_shutdown_mode = False
             self._refresh_preview_priority_status()
             return
@@ -13097,7 +13216,8 @@ class PokeControllerApp:
             studio = getattr(self, "_pokecon_studio_window", None)
             if studio is not None:
                 try:
-                    if studio.winfo_exists() and studio.close() is False:
+                    if (studio.winfo_exists() and studio.close() is False
+                            or PokeControllerApp._drop_restart_while_commands_run(self)):
                         self._preview_shutdown_mode = False
                         self._refresh_preview_priority_status()
                         return
@@ -13205,6 +13325,7 @@ class PokeControllerApp:
             self.settings.right_panel_count = self.right_panel_count.get()
             self.settings.side_width_balance = self.side_width_balance.get()
             self.settings.show_software_controller = self.show_software_controller.get()
+            self.settings.graphic_both_sides = self.graphic_both_sides.get()
             self.settings.video_source = self.video_source.get()
             self.settings.window_capture_mode = self._window_capture_mode_key()
             self.settings.window_title, self.settings.window_process = self._selected_window_identity()
@@ -13355,8 +13476,20 @@ class PokeControllerApp:
         variable = getattr(self, "main_panel_controls_in_quick_actions", None)
         return bool(variable is not None and variable.get())
 
+    def _shown_panel_layout(self):
+        """画面に出す並び: (sides, 左の枠の数, 右の枠の数, 左の幅の割合, {枠: 内容})。
+
+        「両側に図」の間は、割り当てを書き換えずに図を重ねる（外すと元の枠に戻る）。2026-12-23 F183
+        """
+        contents = {slot: value.get() for slot, value in self.panel_slots.items()}
+        if self.graphic_both_sides.get():
+            contents.update(both_sides_layout(getattr(self, "companion_pane", None) is not None))
+            return "Both sides", "1", "1", 50, contents
+        return (self.panel_sides.get(), self.left_panel_count.get(), self.right_panel_count.get(),
+                self.side_width_balance.get(), contents)
+
     def _main_panel_controls_policy(self):
-        sides = self.panel_sides.get()
+        sides = self._shown_panel_layout()[0]
         return main_panel_controls_layout(
             self._main_panel_controls_compact(), self._camera_feature_limited_active(),
             sides in ("Both sides", "Right side only"),
@@ -13376,8 +13509,21 @@ class PokeControllerApp:
         self.apply_panel_assignment()
         self._sync_quick_actions_to_active_input_set()
 
+    def _logs_video_height(self):
+        """左右の2段の枠を合わせる映像の高さ。並べ直すたびに、今の映像に合わせる。
+
+        図が出ている間と、無くなった時は合わせ直さない。映像が図の幅だけ縮んでいて、外した後の枠まで低くなる。
+        ただし、起動直後の合わせの前と、利用者が映像の大きさを変えた時は合わせる。
+        """
+        preview = getattr(self, "preview", None)
+        size = getattr(preview, "show_size", None)
+        fitted = getattr(getattr(self, "preview_sizing", None), "fitted_size", None)
+        if not self._logs_held or fitted is None or size not in (self._logs_video, fitted):
+            self._logs_height, self._logs_video = int(getattr(preview, "show_height", 360)), size
+        return self._logs_height
+
     def _compact_right_log_height(self):
-        preview_height = getattr(getattr(self, "preview", None), "show_height", 360)
+        preview_height = self._logs_video_height()
         if not self._main_panel_controls_compact():
             return compact_log_height_budget(preview_height, 0, False)
         quick = self.quick_actions_right_frame
@@ -13741,15 +13887,20 @@ class PokeControllerApp:
     def clearOutputs(self):
         self.clearTextArea1()
         self.clearTextArea2()
+        for output, slot in (("Output#1", "right_top"), ("Output#2", "right_bottom")):
+            if self._output_slot(output) is None:   # 右の枠に別の内容を出している時も、これまでどおり消す
+                self._replace_text(self.panel_widgets[slot][2], "")
 
     def _configured_log_choices(self):
-        slots = {name: value.get() for name, value in self.panel_slots.items()}
+        figures = any(value.get() in GRAPHIC_PANEL_CONTENTS for value in self.panel_slots.values())
         choices = []
         for number in ("1", "2", "3", "4"):
-            output = "Log: Output#{}".format(number)
-            slot = next((name for name, value in slots.items() if value == output), None)
+            slot = self._output_slot("Output#" + number)
             if slot:
                 choices.append((number, "Output#{} ({})".format(number, slot.replace("_", " "))))
+            elif figures and number == self.stdout_destination.get():
+                # 標準出力の枠を図にしている間も行き先は変えない。枠を戻せば元どおり（2026-12-24 F183）。
+                choices.append((number, "Output#{} (図)".format(number)))
         return choices
 
     def refresh_log_controls(self):
@@ -13794,19 +13945,26 @@ class PokeControllerApp:
         elif chosen.startswith("Output#2"):
             self.clearTextArea2()
         elif chosen.startswith(("Output#3", "Output#4")):
-            output = chosen.split(" ", 1)[0]
-            slot = next((name for name, value in self.panel_slots.items()
-                         if value.get() == "Log: " + output), None)
-            if slot:
-                text_area = self.panel_widgets[slot][2]
-                text_area.configure(state="normal")
-                text_area.delete("1.0", "end")
-                text_area.configure(state="disabled")
+            self._replace_text(self._output_text_widget(chosen.split(" ", 1)[0]), "")
 
     def _area_capture_preview_slot(self):
         if not hasattr(self, "area_capture_output_target"):
             return ""
         return self.area_capture_output_target.get().split(" ", 1)[0]
+
+    def _panel_content_combobox(self, parent, variable):
+        """枠の内容を選ぶ欄。"""
+        combo = ttk.Combobox(parent, state="readonly", values=PANEL_CONTENTS, textvariable=variable, width=24)
+        combo.bind("<<ComboboxSelected>>", self.apply_panel_assignment)
+        self._keep_value_on_wheel(combo)
+        return combo
+
+    def _keep_value_on_wheel(self, combo):
+        """欄の上のホイールは、タブを動かすだけにする（2026-12-24 F183）。
+
+        以前は、通り過ぎた「Log: Output#n」へ標準出力の行き先が移り、元の内容に戻しても戻らなかった。
+        """
+        combo.bind("<MouseWheel>", lambda event: self._scroll_tabs_with_wheel(event) or "break")
 
     def open_side_panel_settings(self):
         """Keep the detailed side settings reachable on compact windows."""
@@ -13828,6 +13986,8 @@ class PokeControllerApp:
         right_count_cb = ttk.Combobox(layout, state="readonly", width=5, textvariable=self.right_panel_count, values=("1", "2"))
         right_count_cb.grid(column=3, row=1, padx=5, pady=4, sticky="w")
         right_count_cb.bind("<<ComboboxSelected>>", self.apply_panel_assignment)
+        for combo in (side_cb, left_count_cb, right_count_cb):
+            self._keep_value_on_wheel(combo)
         ttk.Checkbutton(layout, text="Show software controller", variable=self.show_software_controller,
                         command=self.apply_panel_assignment).grid(column=0, columnspan=2, row=2, padx=5, pady=4, sticky="w")
         ttk.Radiobutton(layout, text="Controller TOP", variable=self.pos_software_controller, value="1",
@@ -13837,16 +13997,14 @@ class PokeControllerApp:
 
         assignments = ttk.Labelframe(dialog, text="Content assigned to each panel")
         assignments.grid(column=0, row=1, padx=8, pady=6, sticky="ew")
-        panel_values = ("Disabled", "Log: Output#1", "Log: Output#2", "Log: Output#3", "Log: Output#4",
-                        "Image", "HTML", "Analysis")
         for row, (slot, label) in enumerate((("left_top", "Left / Top"), ("left_bottom", "Left / Bottom"),
                                              ("right_top", "Right / Top"), ("right_bottom", "Right / Bottom"))):
             ttk.Label(assignments, text=label).grid(column=0, row=row, padx=5, pady=3, sticky="w")
-            combo = ttk.Combobox(assignments, state="readonly", width=18, values=panel_values,
-                                 textvariable=self.panel_slots[slot])
-            combo.grid(column=1, row=row, padx=5, pady=3)
-            combo.bind("<<ComboboxSelected>>", self.apply_panel_assignment)
-        ttk.Button(dialog, text="Close", command=dialog.destroy).grid(column=0, row=2, padx=8, pady=(0, 8), sticky="e")
+            self._panel_content_combobox(assignments, self.panel_slots[slot]).grid(column=1, row=row, padx=5, pady=3)
+        ttk.Checkbutton(dialog, text="両側に図を出す（上の割り当てはそのまま。外すと元の枠に戻る）",
+                        variable=self.graphic_both_sides, command=self.apply_panel_assignment).grid(
+                            column=0, row=2, padx=8, pady=(0, 6), sticky="w")
+        ttk.Button(dialog, text="Close", command=dialog.destroy).grid(column=0, row=3, padx=8, pady=(0, 8), sticky="e")
 
     def update_size_adjuster_controls(self, show_left, show_right):
         self.size_adjuster_label.grid_forget()
@@ -13857,6 +14015,8 @@ class PokeControllerApp:
         self.right_panel_split_scale.grid_forget()
         row = 0
         split_row = 0
+        if self.graphic_both_sides.get():
+            show_left = show_right = False   # 「両側に図」の並びは決まっているので、調整の棒は出さない
         if show_left and show_right:
             self.size_adjuster_label.configure(text="Left / right width")
             self.size_adjuster_label.grid(column=0, row=row, padx=5, pady=(2, 0), sticky="w")
@@ -13918,20 +14078,20 @@ class PokeControllerApp:
         self._panel_adjuster_update_after = None
         if not hasattr(self, "panel_widgets"):
             return
-        sides = self.panel_sides.get()
+        sides, left_count, right_count, balance, _contents = self._shown_panel_layout()
         show_left = sides in ("Both sides", "Left side only")
         show_right = sides in ("Both sides", "Right side only")
         show_right_host = (show_right or self.show_software_controller.get()
                            or self._main_panel_controls_compact())
         if show_left and show_right:
-            left_weight = max(1, self.side_width_balance.get())
+            left_weight = max(1, balance)
             self.main_frame.columnconfigure(0, weight=left_weight)
             self.main_frame.columnconfigure(2, weight=max(1, 100 - left_weight))
         else:
             self.main_frame.columnconfigure(0, weight=2 if show_left else 0)
             self.main_frame.columnconfigure(2, weight=2 if show_right_host else 0)
 
-        total_height = max(240, int(getattr(getattr(self, "preview", None), "show_height", 360)))
+        total_height = max(240, self._logs_video_height())
 
         def resize_pair(slot_names, ratio, height_budget, compact=False):
             top_height = int(height_budget * ratio.get() / 100)
@@ -13940,9 +14100,9 @@ class PokeControllerApp:
             for name, height in zip(slot_names, heights):
                 self.panel_widgets[name][0].configure(height=max(40, height))
 
-        if show_left and self.left_panel_count.get() == "2":
+        if show_left and left_count == "2":
             resize_pair(("left_top", "left_bottom"), self.panel_ratio, total_height)
-        if show_right and self.right_panel_count.get() == "2":
+        if show_right and right_count == "2":
             resize_pair(("right_top", "right_bottom"), self.right_panel_ratio,
                         self._compact_right_log_height(), self._main_panel_controls_compact())
         elif show_right and self._main_panel_controls_compact():
@@ -13963,28 +14123,15 @@ class PokeControllerApp:
             except tk.TclError:
                 pass
             self._panel_adjuster_update_after = None
-        slots = {name: value.get() for name, value in self.panel_slots.items()}
-        output_1_slot = next((name for name, value in slots.items() if value == "Log: Output#1"), "unassigned")
-        output_2_slot = next((name for name, value in slots.items() if value == "Log: Output#2"), "unassigned")
-        self.text_scroll_1.configure(text=f"Output#1 ({output_1_slot})")
-        self.text_scroll_2.configure(text=f"Output#2 ({output_2_slot})")
-        for slot, (panel, _, _) in self.panel_widgets.items():
-            content = slots[slot]
-            if content.startswith("Log: Output#"):
-                panel.configure(text="{} ({})".format(content.replace("Log: ", ""), slot))
-        if output_1_slot != "unassigned":
-            self.text_area_1 = self.panel_widgets[output_1_slot][2]
-        else:
-            self.text_area_1 = self.base_text_areas[0]
-        if output_2_slot != "unassigned":
-            self.text_area_2 = self.panel_widgets[output_2_slot][2]
-        else:
-            self.text_area_2 = self.base_text_areas[1]
+        sides, left_count, right_count, balance, contents = self._shown_panel_layout()
+        self.apply_output_panel_titles()
+        self._move_output_texts()
+        self.text_area_1 = self._output_text_widget("Output#1")
+        self.text_area_2 = self._output_text_widget("Output#2")
         self.softcon_frame.pack_forget()
         self.quick_actions_left_frame.pack_forget()
         self.quick_actions_right_frame.pack_forget()
         self._render_quick_action_bars()
-        sides = self.panel_sides.get()
         show_left = sides in ("Both sides", "Left side only")
         show_right = sides in ("Both sides", "Right side only")
         # The controller lives inside the right output container, but it is a
@@ -14000,13 +14147,23 @@ class PokeControllerApp:
             self.left_output_area_f.grid(column=0, padx="5", pady="5", row=0, rowspan=2, sticky="nsew")
         if show_right_host:
             self.output_area_f.grid(column=2, padx="5", pady="5", row=0, rowspan=2, sticky="nsew")
+        # A side with a figure keeps a readable width (the video: _fit_video_beside_graphics).
+        figures = tuple(
+            shown and any(contents[side + place] in GRAPHIC_PANEL_CONTENTS
+                          for place in (("_top",) if count == "1" else ("_top", "_bottom")))
+            for side, shown, count in (("left", show_left, left_count), ("right", show_right, right_count)))
+        self._logs_held = any(figures) or any(self._graphic_sides)
+        if not any(self._graphic_sides):
+            self._logs_video = getattr(getattr(self, "preview", None), "show_size", None)
+        logs_height = max(240, self._logs_video_height())
+        left_width, right_width = (GRAPHIC_SIDE_WIDTH if figure else 0 for figure in figures)
         # A single visible side is allowed to consume the freed space.
         if show_left and show_right:
-            self.main_frame.columnconfigure(0, weight=max(1, self.side_width_balance.get()))
-            self.main_frame.columnconfigure(2, weight=max(1, 100 - self.side_width_balance.get()))
+            self.main_frame.columnconfigure(0, weight=max(1, balance), minsize=left_width)
+            self.main_frame.columnconfigure(2, weight=max(1, 100 - balance), minsize=right_width)
         else:
-            self.main_frame.columnconfigure(0, weight=2 if show_left else 0)
-            self.main_frame.columnconfigure(2, weight=2 if show_right_host else 0)
+            self.main_frame.columnconfigure(0, weight=2 if show_left else 0, minsize=left_width)
+            self.main_frame.columnconfigure(2, weight=2 if show_right_host else 0, minsize=right_width)
         for panel, _, _ in self.panel_widgets.values():
             panel.pack_forget()
             panel.pack_propagate(True)
@@ -14020,8 +14177,7 @@ class PokeControllerApp:
                 panel.pack_propagate(False)
                 panel.pack(expand=False, fill="both", side="top")
                 return
-            total_height = (compact_height if compact_height is not None else
-                            max(240, int(getattr(getattr(self, "preview", None), "show_height", 360))))
+            total_height = compact_height if compact_height is not None else logs_height
             top_height = int(total_height * split_ratio.get() / 100)
             heights = (compact_log_panel_heights(total_height, split_ratio.get())
                        if compact_height is not None else
@@ -14038,7 +14194,7 @@ class PokeControllerApp:
         if show_left and left_quick == "下":
             self.quick_actions_left_frame.pack(fill="x", padx=0, pady=(3, 0), side="bottom")
         if show_left:
-            pack_side(("left_top",) if self.left_panel_count.get() == "1" else ("left_top", "left_bottom"),
+            pack_side(("left_top",) if left_count == "1" else ("left_top", "left_bottom"),
                       self.panel_ratio)
 
         # Pack the fixed top/bottom tools before the log panels so their
@@ -14052,7 +14208,7 @@ class PokeControllerApp:
         if show_controller and self.pos_software_controller.get() == "2":
             self.softcon_frame.pack(expand=False, fill="x", padx=0, pady=0, side="bottom")
         if show_right:
-            pack_side(("right_top",) if self.right_panel_count.get() == "1" else ("right_top", "right_bottom"),
+            pack_side(("right_top",) if right_count == "1" else ("right_top", "right_bottom"),
                       self.right_panel_ratio,
                       self._compact_right_log_height() if self._main_panel_controls_compact() else None)
         # Rebind the stdout proxy after a log destination is moved.
@@ -14060,18 +14216,24 @@ class PokeControllerApp:
             self.refresh_log_controls()
             self.switchStdoutDestination(silent=True)
         for slot, (_, image_label, text_widget) in self.panel_widgets.items():
-            content = slots[slot]
+            content = contents[slot]
             # Rebuild panel contents so an Area Capture destination contains
             # only the image, never the old text log below it.
             text_widget.pack_forget()
             if slot in self.area_capture_inline:
                 self.area_capture_inline[slot][0].pack_forget()
+            if slot in self.graphic_views:
+                self.graphic_views[slot].pack_forget()
             for scrollbar in (getattr(self, "yscroll_1", None), getattr(self, "yscroll_2", None)):
                 if scrollbar is not None and scrollbar.master == image_label.master:
                     scrollbar.pack_forget()
             image_label.pack_forget()
+            self._fill_panel(slot)
+            if content in GRAPHIC_PANEL_CONTENTS:
+                self._graphic_view(slot, content).pack(expand=True, fill="both", padx=5, pady=5)
+                continue
             is_area_preview = slot == self._area_capture_preview_slot()
-            if content.startswith("Log:"):
+            if content.startswith("Log:") or content in ("HTML", "Analysis") and not is_area_preview:
                 image_label.pack(fill="x", padx=5, pady=(5, 0))
                 if image_label.master == self.text_scroll_1:
                     self.yscroll_1.pack(side="right", fill="y", padx=(0, 5), pady=5)
@@ -14085,13 +14247,116 @@ class PokeControllerApp:
                     image_label.pack(expand=True, fill="both", padx=5, pady=5)
             if content == "Disabled":
                 image_label.configure(text="Disabled", image="")
-            elif content in ("Image", "HTML", "Analysis"):
+            elif content in RESULT_CONTENTS:
+                image_label.unbind("<Button-1>")
                 if is_area_preview:
                     image_label.configure(text="")
-                    image_label.unbind("<Button-1>")
-                else:
-                    image_label.configure(text=content, image="")
-                    image_label.unbind("<Button-1>")
+        self._fit_video_beside_graphics(figures)
+
+    def _fill_panel(self, slot):
+        """枠に届く内容が変わっていたら、前の内容を残さず、その内容の最後の画像と文字を出す。
+
+        「両側に図」が重なっている間も、下の枠を最新にしておく。結果の枠は、隠す・図にする・範囲キャプチャに使う間は
+        結果が別の所へ行く（_output_slot）。届くように戻った時も「変わった」と数えて出し直す。
+        """
+        content = self.panel_slots[slot].get()
+        result = content in RESULT_CONTENTS
+        arrives = self._output_slot(content.replace("Log: ", "", 1)) == slot
+        before, self._shown_contents[slot] = self._shown_contents.get(slot), (content, arrives)
+        if before == (content, arrives) or not (result or content.startswith("Log:")):
+            return
+        _panel, image_label, text_widget = self.panel_widgets[slot]
+        if result:
+            image_label.configure(text=content, image="")
+            self._replace_text(text_widget, "")
+        elif before is not None:        # 最初の案内の文字は残す
+            image_label.configure(text="", image="")
+            if not arrives:             # 同じ Output の2つ目の枠: 前の内容の文字も残さない
+                self._replace_text(text_widget, "")
+        if arrives:
+            self._show_output_now(content, **self._last_results.get(content.replace("Log: ", "", 1), {}))
+
+    def _fit_video_beside_graphics(self, sides):
+        """図を出す側が変わった時だけ、映像を残りの幅に1回合わせる。図が減った時は、元の大きさへ戻してから合わせる。"""
+        before, self._graphic_sides = self._graphic_sides, sides
+        if sides == before:
+            return
+        sizing = getattr(self, "preview_sizing", None)
+        if sizing is None or sizing.fitted_window is None:
+            # 起動中: この後の1回の合わせが図の幅も見る。図が減ったら、選んである大きさから合わせ直す。
+            self._graphic_sizes_before = (None, False, None) if any(sides) else None
+            return
+        sizes = None if sizing.chosen_by_hand() else self._graphic_sizes_before
+        more = any(now and not was for was, now in zip(before, sides))
+        if sizes is not None and any(was and not now for was, now in zip(before, sides)):
+            if sizing.restore(sizes):       # 残っている図の分は、下で合わせる
+                sizes, more = None, any(sides)
+        if more:
+            room = sizing.make_room()
+            sizes = sizes or room
+        self._graphic_sizes_before = sizes if any(sides) else None
+
+    def _output_slot(self, name):
+        """name（Output#1〜#4・Image・HTML・Analysis）を割り当てた枠。無ければ None。
+
+        いくつかある時は、設定で出している枠を選ぶ。
+        Image・HTML・Analysis は、範囲キャプチャに使っている枠も除き、見える枠が無ければ None（結果は Output#2 へ出す）。
+        Output は除かない。表示先は並べ直しの途中で変わるので、ログの置き場所が途中で変わり、消えてしまう（2026-12-24 F187）。
+        """
+        result = name in RESULT_CONTENTS
+        content = name if result else "Log: " + name
+        slots = [slot for slot, value in self.panel_slots.items() if value.get() == content]
+        seen = [slot for slot in slots if self._slot_enabled(slot)
+                and not (result and slot == self._area_capture_preview_slot())]
+        return next(iter(seen or ([] if result else slots)), None)
+
+    def _slot_enabled(self, slot):
+        """左右の表示と枠の数の設定で、出すことになっている枠か（「両側に図」が上に重なっていても True）。"""
+        side, place = slot.split("_")
+        count = self.left_panel_count if side == "left" else self.right_panel_count
+        return (self.panel_sides.get() in ("Both sides", side.capitalize() + " side only")
+                and (place == "top" or count.get() != "1"))
+
+    def _output_target(self, name):
+        """実際に書く先 (Output の名前か枠の内容の名前, 枠)。専用の枠が無い Image・HTML・Analysis は Output#2。"""
+        name = str(name).replace("Log: ", "", 1)
+        slot = self._output_slot(name)
+        if slot is None and name not in OUTPUT_NAMES:
+            name = "Output#2"
+            slot = self._output_slot(name)
+        return name, slot
+
+    def _output_text_widget(self, name):
+        """name の文字を書く Text。割り当てていない Output は、画面に出さない専用の Text に溜める
+        （2026-12-23 F187: 以前は別の Output の枠に書いて、内容が混ざっていた）。"""
+        name, slot = self._output_target(name)
+        return self.unassigned_output_texts[name] if slot is None else self.panel_widgets[slot][2]
+
+    @staticmethod
+    def _replace_text(text_area, value):
+        text_area.configure(state="normal")
+        text_area.delete("1.0", "end")
+        text_area.insert("end", value)
+        text_area.configure(state="disabled")
+
+    def _move_output_texts(self):
+        """割り当てが変わった Output の文字を、新しい枠へ持っていく（前の枠には残さない）。"""
+        homes = {output: self._output_text_widget(output) for output in OUTPUT_NAMES}
+        moved = {output: before for output, before in self._output_homes.items() if before is not homes[output]}
+        self._output_homes = homes
+        values = {output: before.get("1.0", "end-1c") for output, before in moved.items()}
+        for before in moved.values():
+            self._replace_text(before, "")
+        for output, value in values.items():
+            self._replace_text(homes[output], value)
+            homes[output].see("end")
+
+    def _panel_image_size(self, slot, content):
+        """枠に出す画像の大きさの上限。Image の枠は枠いっぱい、ほかは文字の上に小さく。"""
+        panel = self.panel_widgets[slot][0]
+        if content != "Image" or panel.winfo_width() < 60:
+            return 300, 180
+        return max(60, panel.winfo_width() - 14), max(60, panel.winfo_height() - 34)
 
     def show_output(self, panel, text=None, image=None, html_path=None):
         """Public UI API used by Command.show_output()."""
@@ -14114,16 +14379,25 @@ class PokeControllerApp:
                     pending["html_path"] = html_path
             return
         self._show_output_now(panel, text=text, image=image, html_path=html_path)
+        if text and panel == "Analysis" and not self._output_text_widget(panel).winfo_viewable():
+            # 本体の知らせ。枠が図の間は、図の上に出す（主画面の図。見えていなければ、見えている副画面の図）。
+            main = self.graphic_models[GRAPHIC_MAIN]
+            seen = [view.model for view in self.graphic_views.values() if view.winfo_viewable()]
+            (main if main in seen or not seen else seen[0]).tell(text)
 
     def _drain_pending_panel_outputs(self):
         with self._pending_panel_output_lock:
             pending, self._pending_panel_outputs = self._pending_panel_outputs, {}
         for panel, update in pending.items():
-            self._show_output_now(panel, **update)
+            try:
+                self._show_output_now(panel, **update)
+            except Exception as error:
+                # One bad update must not drop the other panels' updates.
+                self._logger.warning("Output for %s could not be shown: %s", panel, error)
 
     def _queue_command_text_output(self, panel, mode, text):
         """Coalesce append/replace log writes without entering Tcl from workers."""
-        if panel not in ("Output#1", "Output#2") or mode not in ("a", "w", "d"):
+        if panel not in OUTPUT_NAMES or mode not in ("a", "w", "d"):
             return
         with self._pending_command_text_lock:
             pending = self._pending_command_text.setdefault(
@@ -14141,11 +14415,10 @@ class PokeControllerApp:
     def _drain_command_text_output(self):
         with self._pending_command_text_lock:
             pending, self._pending_command_text = self._pending_command_text, {}
-        targets = {"Output#1": self.text_area_1, "Output#2": self.text_area_2}
         now = time.monotonic()
         prune_due = now - self._command_text_last_prune >= 1.0
         for panel, update in pending.items():
-            target = targets[panel]
+            target = self._output_text_widget(panel)
             value = "".join(update["parts"])
             if len(value) > 30000:
                 value = "[表示負荷を抑えるため途中ログを省略]\n" + value[-30000:]
@@ -14172,56 +14445,138 @@ class PokeControllerApp:
 
     def _show_output_now(self, panel, text=None, image=None, html_path=None):
         """Apply one coalesced output update; called only by Tk's thread."""
-        if panel in self.panel_slots:
-            _, image_label, text_area = self.panel_widgets[panel]
-            if image is not None:
-                if panel == self._area_capture_preview_slot():
-                    self.display_area_capture_inline(panel, image)
-                else:
-                    self.display_output_image(image_label, image)
-            if text is not None:
-                text_area.configure(state="normal")
-                text_area.delete("1.0", "end")
-                text_area.insert("end", str(text))
-                text_area.configure(state="disabled")
-            if html_path:
-                webbrowser.open(Path(html_path).resolve().as_uri())
-            return
-        if panel == "Analysis":
-            panel = "Output#2"
-        if panel.startswith("Log: Output#"):
-            panel = panel.replace("Log: ", "", 1)
         if panel == "Disabled":
             return
-        logical_value = "Log: " + panel
-        assigned_slot = next((name for name, value in self.panel_slots.items() if value.get() == logical_value), None)
-        if assigned_slot:
-            _, image_label, text_area = self.panel_widgets[assigned_slot]
+        if image is not None and getattr(image, "size", 0) == 0:
+            image = None
+        if panel in self.panel_slots:   # 枠を直接指定
+            slot, asked = panel, self.panel_slots[panel].get()
+            name = content = asked
+            text_area = self.panel_widgets[slot][2]
         else:
-            fallback_slots = {"Output#1": "right_top", "Output#2": "right_bottom",
-                              "Output#3": "left_top", "Output#4": "left_bottom"}
-            fallback = fallback_slots.get(panel, "right_bottom")
-            _, image_label, text_area = self.panel_widgets[fallback]
-        if image is not None:
-            self.display_output_image(image_label, image)
+            asked = str(panel).replace("Log: ", "", 1)
+            name, slot = self._output_target(asked)
+            content = name
+            text_area = self._output_text_widget(name)
+        if image is not None and slot is not None:
+            try:
+                if panel == slot == self._area_capture_preview_slot():
+                    self.display_area_capture_inline(slot, image)
+                else:
+                    self.display_output_image(self.panel_widgets[slot][1], image, self._panel_image_size(slot, content))
+            except Exception as error:   # 出せないのはこの画像だけ: 文字は出し、前の画像を残す（2026-12-24 F185）
+                image = None
+                if repr(error) != self._output_image_error:
+                    self._output_image_error = repr(error)
+                    self._logger.warning("Image for %s could not be shown: %s", panel, error)
+        result = text
+        if text is None and html_path and asked == "HTML":
+            try:
+                with open(html_path, encoding="utf-8", errors="replace") as page:
+                    result = page.read(200000)
+            except OSError:
+                pass
+            if content == "HTML":
+                text = result
+        if panel not in self.panel_slots:
+            # 後で枠を割り当て直した時に、最後の結果を出せるように覚える。
+            if image is not None:
+                for key in (asked, name):
+                    self._last_results.setdefault(key, {})["image"] = image
+                if asked == "Image":     # 前の画像の説明を、この画像に付けない
+                    self._last_results[asked].pop("text", None)
+            if result is not None and asked in RESULT_CONTENTS:
+                self._last_results.setdefault(asked, {})["text"] = result
         if text is not None:
-            text_area.configure(state="normal")
-            text_area.delete("1.0", "end")
-            text_area.insert("end", str(text))
-            text_area.configure(state="disabled")
+            if content == "Image" and slot is not None:
+                self.panel_widgets[slot][1].configure(text=str(text), compound="top")
+            else:
+                self._replace_text(text_area, str(text))
         if html_path:
             webbrowser.open(Path(html_path).resolve().as_uri())
 
-    def display_output_image(self, target, image_bgr):
-        if image_bgr is None or image_bgr.size == 0:
+    def display_output_image(self, target, image_bgr, size=(300, 180)):
+        """OpenCV の画像（カラー・透過・白黒）か PIL の画像を、size に収めて出す。"""
+        if image_bgr is None or getattr(image_bgr, "size", 0) == 0:
             return
-        h, w = image_bgr.shape[:2]
-        scale = min(300 / max(w, 1), 180 / max(h, 1), 1.0)
-        image_rgb = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2RGB)
-        image = Image.fromarray(image_rgb).resize((max(1, int(w * scale)), max(1, int(h * scale))))
-        tk_image = ImageTk.PhotoImage(image)
+        tk_image = panel_photo(image_bgr, *size, master=target)
         target.configure(image=tk_image, text="")
         target.image = tk_image  # prevent Tk from garbage-collecting the image
+
+    # ------------------------------------------------ 両側の枠の図（2026-12-23 F183）
+    GRAPHIC_REFRESH_MS = 250
+    GRAPHIC_SLICE = 0.004   # 秒: 図のために続けて使う時間の目安（映像の1コマ 16.7ms を待たせない）
+
+    def _graphic_status(self, pane):
+        """その画面の Commands の (名前, 動いているか)。"""
+        owner = self if pane == GRAPHIC_MAIN else getattr(self, "companion_pane", None)
+        command = getattr(owner, "cur_command" if pane == GRAPHIC_MAIN else "command", None)
+        worker = getattr(command, "thread", None)
+        running = worker.is_alive() if worker is not None else bool(getattr(command, "isRunning", False))
+        return getattr(command, "NAME", "") or "", running
+
+    def _graphic_view(self, slot, content):
+        pane, part = GRAPHIC_PANEL_CONTENTS[content]
+
+        def status():
+            return self._graphic_status(pane)
+        view = self.graphic_views.get(slot)
+        if view is None:
+            view = self.graphic_views[slot] = GraphicView(self.panel_widgets[slot][0], self.graphic_models[pane])
+        view.watch(self.graphic_models[pane], part, status)
+        return view
+
+    def _graphic_work(self):
+        """図の更新1回分: 出力を読み取り、見えている図を1つだけ（順番に）描き直す。"""
+        for pane, model in self.graphic_models.items():
+            model.set_running(self._graphic_status(pane)[1])
+            yield from model.digest_steps()
+        views = [view for view in (*self.graphic_views.values(),
+                                   getattr(getattr(self, "companion_pane", None), "graphic_view", None))
+                 if view is not None and view.ready()]
+        if views:
+            self._graphic_turn = (self._graphic_turn + 1) % len(views)
+            yield from views[self._graphic_turn].refresh_steps()
+
+    def _refresh_graphics(self):
+        """図の更新を GRAPHIC_SLICE ずつ進め、間に映像・入力・出力の処理を通す。
+
+        1回分が終わったら、間に挟んだ処理も含めてかかった時間の2倍（最短 GRAPHIC_REFRESH_MS・最長2秒）は休む。
+        画面が忙しいほど図の方を間引くので、出力がとても多い Command でも、映像と Commands を遅くしない。
+        """
+        now = time.perf_counter()
+        if self._graphic_steps is None:
+            self._graphic_steps, self._graphic_began = self._graphic_work(), now
+        wait = 1
+        try:
+            while not next(self._graphic_steps) and time.perf_counter() - now < self.GRAPHIC_SLICE:
+                pass
+        except Exception as error:      # StopIteration: 1回分が終わった
+            self._graphic_steps = None
+            took = time.perf_counter() - self._graphic_began
+            wait = min(2000, max(self.GRAPHIC_REFRESH_MS, int(took * 2000)))
+            if not isinstance(error, StopIteration) and str(error) != self._graphic_error:   # 同じ失敗を毎回は記録しない
+                self._graphic_error = str(error)
+                self._logger.warning("Graphic panels could not be updated: %s", error, exc_info=True)
+        try:
+            self.root.after(wait, self._refresh_graphics)
+        except tk.TclError:
+            pass   # the window is gone
+
+    def _graphic_stdout(self, text):
+        """主画面の Commands の print だけを図の材料にする（アプリ自身の記録は混ぜない）。"""
+        if threading.current_thread() is getattr(getattr(self, "cur_command", None), "thread", None):
+            self.graphic_models[GRAPHIC_MAIN].feed(text)
+
+    def companion_graphics_changed(self):
+        """副画面を開いた・閉じた時（「両側に図」の右側を、副画面の図か主画面の一致度に切り替える）。"""
+        before, sizing = self._graphic_sizes_before, self.preview_sizing
+        if any(self._graphic_sides) and sizing.fitted_window is not None and (
+                before is None or before[0] is None or sizing.chosen_by_hand()):
+            # この後の合わせは図の幅も見る。図が減ったら、今の大きさから合わせ直す。
+            self._graphic_sizes_before = (tuple(self.preview.show_size), False, None)
+        if self.graphic_both_sides.get():
+            self.apply_panel_assignment()
 
     def _build_analysis_rules_ui(self):
         box = ttk.Labelframe(self.analysis_f, text="解析ルール（項目ごとに有効／無効）")
@@ -14515,7 +14870,7 @@ class PokeControllerApp:
             if self._pending_analysis_rule_results_queued:
                 return
             self._pending_analysis_rule_results_queued = True
-        self._gui_action_queue.put(self._drain_analysis_rule_results)
+        self._view_updates.put(self._drain_analysis_rule_results)
 
     def _drain_analysis_rule_results(self):
         with self._pending_analysis_rule_results_lock:
@@ -14560,7 +14915,7 @@ class PokeControllerApp:
         self.analysis_rule_result_text.delete("1.0", "end")
         self.analysis_rule_result_text.insert("end", output_text)
         self.analysis_rule_result_text.configure(state="disabled")
-        self.show_output("Analysis", text=output_text)
+        self._show_output_now("Analysis", text=output_text)     # 繰り返し届くので、図の上の知らせにはしない
         self.analysis_rule_status.set("解析結果更新: {}件".format(len(ordered)))
 
     def change_vision_mode(self, event=None):
@@ -14589,15 +14944,13 @@ class PokeControllerApp:
                 getattr(self, "image_assist_enabled", None) is not None
                 and self.image_assist_enabled.get()
                 and self.image_assist_output.get() == "Output#2"
+                and self._output_target("Analysis")[0] == "Output#2"
             )
             rule_output_active = self.analysis_rules_enabled.get() and any(
                 rule.get("enabled", True) for rule in self.analysis_rules)
             if text != self._last_vision_text and not assist_uses_output_2 and not rule_output_active:
                 self._last_vision_text = text
-                self.text_area_2.configure(state="normal")
-                self.text_area_2.delete("1.0", "end")
-                self.text_area_2.insert("end", text)
-                self.text_area_2.configure(state="disabled")
+                self._show_output_now("Analysis", text=text)
         except Exception as error:
             self._logger.warning(f"Live analysis error: {error}")
 
@@ -14712,7 +15065,7 @@ class PokeControllerApp:
             if self._pending_image_assist_results_queued:
                 return
             self._pending_image_assist_results_queued = True
-        self._gui_action_queue.put(self._drain_image_assist_results)
+        self._view_updates.put(self._drain_image_assist_results)
 
     def _drain_image_assist_results(self):
         with self._pending_image_assist_results_lock:
@@ -16154,6 +16507,11 @@ class PokeControllerApp:
             or values.get("resource_main_tool", False))
         values["last_active_preview_full_fps"] = preview_owner_requested
         values["resource_main_tool"] = preview_owner_requested
+        # 枠の割り当てを先に入れる。枠の数を入れると並べ直しが走り、前の InputSet の枠のままだと、
+        # 標準出力の行き先と範囲キャプチャの表示先が別の枠へ変わってしまう（2026-12-24 F206）。
+        for name, value in snapshot.get("panels", {}).items():
+            if name in self.panel_slots:
+                self.panel_slots[name].set(value)
         for name, value in values.items():
             if not commands_enabled and name in COMMAND_INPUT_SET_VARIABLES:
                 continue
@@ -16206,9 +16564,6 @@ class PokeControllerApp:
                 tooltip = getattr(self, "shortcut_button_{}_tooltip".format(index), None)
                 if tooltip is not None:
                     tooltip.text = self.shortcut_command_name[index]
-        for name, value in snapshot.get("panels", {}).items():
-            if name in self.panel_slots:
-                self.panel_slots[name].set(value)
         touchscreen = snapshot.get("touchscreen", {})
         if isinstance(touchscreen, dict):
             for attribute, key in (("touchscreen_start_x", "start_x"),
@@ -17370,6 +17725,75 @@ class PokeControllerApp:
         self._tool_drive_warning_text = label
         return window
 
+    def _show_notice(self, key, title, text, actions=()):
+        """Commands・映像・録画・手動入力を止めない知らせ（2026-12-23）。同じ key の窓は1枚を使い回す。
+
+        grab も wait_window もしないので、_drain_gui_actions（出力の表示など）の中から呼んでも後ろが止まらない。
+        actions は (ボタンの文字, 呼び出す関数) の並び。押すと知らせを閉じてから呼ぶ。
+        """
+        PokeControllerApp._forget_waiting_notice(self, key)
+        windows = self.__dict__.setdefault("_notice_windows", {})
+        reused = PokeControllerApp._notice_open(self, key)
+        window, label, buttons = windows[key] if reused else (None, None, None)
+        if reused:
+            for child in buttons.winfo_children():
+                child.destroy()
+        else:
+            window = tk.Toplevel(self.root)
+            window.resizable(False, False)
+            if dialog_owner_attachment_allowed():
+                window.transient(self.root)   # stays above this PokeCon only (never another app's window)
+            label = ttk.Label(window, wraplength=480, justify="left")
+            label.pack(padx=14, pady=(14, 8), anchor="w")
+            buttons = ttk.Frame(window)
+            buttons.pack(pady=(0, 12))
+            window.protocol("WM_DELETE_WINDOW", lambda: PokeControllerApp._close_notice(self, key))
+            windows[key] = (window, label, buttons)
+        window.title(title)
+        label.configure(text=text)
+
+        def press(action):
+            PokeControllerApp._close_notice(self, key)
+            action()
+        for caption, action in actions:
+            ttk.Button(buttons, text=caption, command=lambda action=action: press(action)).pack(side="left", padx=4)
+        ttk.Button(buttons, text="閉じる" if actions else "OK",
+                   command=lambda: PokeControllerApp._close_notice(self, key)).pack(side="left", padx=4)
+        if reused and dialog_owner_attachment_allowed():   # never raised above another app's window
+            window.deiconify()
+            window.lift()
+        return window
+
+    def _show_notice_when_front(self, key, title, text, actions=()):
+        """押した後で遅れて出る結果用。窓が閉じていて別アプリを使っている間は、この PokeCon が前に出るまで待つ。"""
+        if PokeControllerApp._notice_open(self, key) or foreground_process_matches() is not False:
+            PokeControllerApp._show_notice(self, key, title, text, actions)
+            return
+        PokeControllerApp._forget_waiting_notice(self, key)
+        self.__dict__.setdefault("_notices_waiting", {})[key] = self.root.after(
+            2000, lambda: PokeControllerApp._show_notice_when_front(self, key, title, text, actions))
+
+    def _forget_waiting_notice(self, key):
+        waiting = self.__dict__.get("_notices_waiting", {}).pop(key, None)
+        if waiting is not None:
+            self.root.after_cancel(waiting)
+
+    def _notice_open(self, key):
+        entry = self.__dict__.get("_notice_windows", {}).get(key)
+        try:
+            return entry is not None and bool(entry[0].winfo_exists())
+        except tk.TclError:
+            return False
+
+    def _close_notice(self, key):
+        PokeControllerApp._forget_waiting_notice(self, key)
+        entry = self.__dict__.get("_notice_windows", {}).pop(key, None)
+        if entry is not None:
+            try:
+                entry[0].destroy()
+            except tk.TclError:
+                pass
+
     def _disk_probe_context_active(self, kind):
         if kind == "operation":
             session = getattr(self, "operation_capture_session", None)
@@ -17393,6 +17817,7 @@ class PokeControllerApp:
             for item in violations)
 
     def _show_disk_probe_violation(self, kind, snapshot, violations):
+        """容量不足の知らせ。2026-12-23 F154: 閉じるまで待たない（Commands の出力や待ち行列を止めない）。"""
         details = []
         for item in violations:
             if item.get("error"):
@@ -17406,16 +17831,15 @@ class PokeControllerApp:
                         float(item.get("free_gb", 0.0)),
                         float(item.get("used_percent", 0.0))))
         if kind == "operation":
-            tkmsg.showerror(
-                "操作記録: ドライブ容量不足", "\n\n".join(details),
-                parent=self.root)
+            PokeControllerApp._show_notice(
+                self, "disk_operation", "操作記録: ドライブ容量不足", "\n\n".join(details))
             return
-        tkmsg.showerror(
-            "Recording: ドライブ容量不足",
+        PokeControllerApp._show_notice(
+            self, "disk_recording", "Recording: ドライブ容量不足",
             "録画を開始または継続できません。\n\n{}\n\n"
             "設定: 最小空き容量 {:.2f} GB / 最大使用率 {:.1f}%".format(
                 "\n\n".join(details), snapshot["minimum"],
-                snapshot["maximum"]), parent=self.root)
+                snapshot["maximum"]))
 
     def _queue_disk_probe_interrupt(self, kind, snapshot, violations):
         attribute = ("_operation_disk_interrupt_queued"
@@ -19359,19 +19783,21 @@ class PokeControllerApp:
         queue_dir = self._youtube_upload_queue_dir()
         store_path = self._youtube_channel_store_path()
 
+        def scan():
+            try:
+                return PokeControllerApp._read_youtube_queue_snapshot(
+                    queue_dir, store_path)
+            except Exception as error:
+                self._logger.warning(
+                    "YouTube queue snapshot failed: %s", error)
+                return {"store": {}, "jobs": []}
+
         def worker():
             while True:
                 with lock:
                     scan_revision = int(getattr(
                         self, "_youtube_queue_snapshot_resume_revision", 0))
-                try:
-                    snapshot = (
-                        PokeControllerApp._read_youtube_queue_snapshot(
-                            queue_dir, store_path))
-                except Exception as error:
-                    self._logger.warning(
-                        "YouTube queue snapshot failed: %s", error)
-                    snapshot = {"store": {}, "jobs": []}
+                snapshot = scan()
                 with lock:
                     # A resume request can arrive after this scan started,
                     # commonly just after a new durable job was published.
@@ -19385,6 +19811,9 @@ class PokeControllerApp:
                         self, "_youtube_queue_snapshot_resume_requested",
                         False))
                     self._youtube_queue_snapshot_resume_requested = False
+                if resume and PokeControllerApp._resume_repaired_youtube_uploads(
+                        self, queue_dir, store_path, snapshot):
+                    snapshot = scan()
                 if (resume
                         and dict(snapshot.get(
                             "store", {}) or {}).get("profiles")
@@ -19427,6 +19856,11 @@ class PokeControllerApp:
                 self._youtube_queue_snapshot = value
                 self._youtube_channel_store_cache = dict(
                     value.get("store", {}) or {})
+                try:
+                    PokeControllerApp._notify_youtube_authentication(self, value)
+                except Exception as error:
+                    self._logger.warning(
+                        "YouTube authentication notice failed: %s", error)
                 for pending_callback in pending:
                     try:
                         pending_callback(value)
@@ -19533,27 +19967,10 @@ class PokeControllerApp:
             profile = dict(
                 store.get("profiles", {}).get(resolved, {}) or {})
             title = str(profile.get("channel_title", "") or resolved)
-            authentication_required = 0
-            profile_updated_at = str(profile.get("updated_at", "") or "")
-            for _name, job in snapshot.get("jobs", []):
-                if not isinstance(job, dict):
-                    continue
-                job_profile = str(
-                    job.get("authentication_profile")
-                    or job.get("channel_profile_resolved")
-                    or job.get("channel_profile") or resolved).strip()
-                status = str(job.get("status", "") or "")
-                error_text = str(job.get("error", "") or "")
-                failure_at = str(
-                    job.get("authentication_required_at")
-                    or job.get("updated_at") or "")
-                profile_was_reauthorized = bool(
-                    profile_updated_at and failure_at
-                    and profile_updated_at > failure_at)
-                if (job_profile == resolved and not profile_was_reauthorized
-                        and (status == "authentication_required"
-                             or "invalid_grant" in error_text.lower())):
-                    authentication_required += 1
+            authentication_required = sum(
+                block["jobs"] for block in authentication_blocks(
+                    store, snapshot.get("jobs", []))
+                if block["profile"] == resolved)
             if authentication_required:
                 self.record_youtube_status.set(
                     "YouTube再認証が必要: {} / 再開待ち{}件".format(
@@ -19726,7 +20143,11 @@ class PokeControllerApp:
         ttk.Label(
             frame, textvariable=self.record_youtube_status,
             foreground="#174a7e").grid(
-                column=0, columnspan=8, row=4, padx=6, pady=(0, 3), sticky="w")
+                column=0, columnspan=6, row=4, padx=6, pady=(0, 3), sticky="w")
+        ttk.Button(
+            frame, text="このチャンネルを再認証",
+            command=self._start_youtube_reauthorization).grid(
+                column=6, columnspan=2, row=4, padx=(0, 6), pady=(0, 3), sticky="e")
         ttk.Label(
             frame,
             text=("PC側には限定公開URL・Step・関数呼び出し索引・JPEG・ログ・ソースが残ります。"
@@ -20034,12 +20455,187 @@ class PokeControllerApp:
             name="RecordingFinalizerDiscovery").start()
         return True
 
+    # ------------------------------ 認証が切れたチャンネルの再認証（2026-12-23 F182）
+    # ユーザー: 「Youtubeのチャンネル認証が切れた際にそのまま再認証を行う手順が必要？」
+    # 保存済みの設定を使い、JSON の選択や設定名の入力なしで、ブラウザーの許可だけで続きから再開する。
+    # 知らせは止めない窓（_show_notice）だけを使い、Commands・映像・録画を待たせない。
+
+    def _youtube_channel_title(self, name):
+        store = getattr(self, "_youtube_channel_store_cache", None)
+        profiles = store.get("profiles", {}) if isinstance(store, dict) else {}
+        profile = profiles.get(name, {}) if isinstance(profiles, dict) else {}
+        return str(dict(profile or {}).get("channel_title", "") or name or "既定のチャンネル")
+
+    def _notify_youtube_authentication(self, snapshot):
+        """認証切れで止まっているチャンネルを、切れるたびに1回だけ知らせる。"""
+        snapshot = snapshot if isinstance(snapshot, dict) else {}
+        told = self.__dict__.setdefault("_youtube_auth_told", set())
+        blocks = [block for block in authentication_blocks(
+            snapshot.get("store"), snapshot.get("jobs", ())) if block["renewable"]]
+        blocked = self._youtube_auth_blocked = [(block["profile"], block["authorized_at"]) for block in blocks]
+        self._youtube_auth_pending = [block for block, key in zip(blocks, blocked) if key not in told]
+        shown = getattr(self, "_youtube_auth_shown", None)
+        if (shown is not None and getattr(self, "_youtube_reauthorization", None) is None
+                and shown not in blocked):
+            # Repaired meanwhile (another PokeCon or the JSON dialog): the question is out of date.
+            self._youtube_auth_shown = None
+            PokeControllerApp._close_notice(self, "youtube_auth")
+        if self._youtube_auth_pending and not getattr(self, "_youtube_auth_waiting", False):
+            PokeControllerApp._show_pending_youtube_authentication(self)
+
+    def _resume_repaired_youtube_uploads(self, queue_dir, store_path, snapshot):
+        """認証し直した後も止まったままの動画（別の画面での認証・再開の失敗・途中の終了）を再開する。裏のスレッド用。"""
+        resumed = []
+        for name in repaired_profiles(snapshot.get("store"), snapshot.get("jobs", ())):
+            try:
+                resumed += resume_upload_jobs_for_profile(queue_dir, store_path, name)
+            except Exception as error:
+                self._logger.warning(
+                    "YouTube uploads of %s were not resumed: %s", name, error)
+        return bool(resumed)
+
+    def _show_pending_youtube_authentication(self):
+        """別アプリや別の PokeCon を使っている間は出さず、この PokeCon を前に出した時に出す。
+
+        前の知らせが開いている間も出さない（2つ以上のチャンネルは、閉じるたびに1つずつ）。
+        """
+        self._youtube_auth_waiting = False
+        pending = getattr(self, "_youtube_auth_pending", [])
+        if not pending or getattr(self, "_preview_shutdown_mode", False):
+            return
+        if (foreground_process_matches() is False
+                or getattr(self, "_youtube_reauthorization", None) is not None
+                or "youtube_auth" in self.__dict__.get("_notices_waiting", {})      # 前の再認証の結果が先
+                or PokeControllerApp._notice_open(self, "youtube_auth")):
+            self._youtube_auth_waiting = True
+            self.root.after(
+                2000, lambda: PokeControllerApp._show_pending_youtube_authentication(self))
+            return
+        block = pending.pop(0)
+        self._youtube_auth_told.add((block["profile"], block["authorized_at"]))
+        self._youtube_auth_shown = (block["profile"], block["authorized_at"])
+        waiting = ("{}のYouTube認証が切れたため、アップロード待ち{}件が止まっています。\n"
+                   "動画と記録はPCに残っています。Commands・映像・録画はそのまま続いています。\n\n").format(
+                       block["title"], block["renewable"])
+        by_json = ("OAuth JSONから認証…", lambda: self._open_youtube_channel_settings(block["profile"]))
+        if block["client_rejected"] or not block["saved"]:
+            PokeControllerApp._show_notice(
+                self, "youtube_auth", "YouTubeの再認証が必要です",
+                waiting + "保存済みのOAuthクライアントは使えません（削除・無効など）。"
+                "Google CloudのOAuth client JSONから認証してください。", actions=(by_json,))
+        else:
+            PokeControllerApp._show_notice(
+                self, "youtube_auth", "YouTubeの再認証が必要です",
+                waiting + "「再認証する」を押すとブラウザーが開きます。Googleで許可すると、続きから自動で再開します。\n"
+                "JSONの選択や設定名の入力は要りません。",
+                actions=(("再認証する", lambda: PokeControllerApp._start_youtube_reauthorization(
+                    self, block["profile"])),))
+        if pending:
+            PokeControllerApp._show_pending_youtube_authentication(self)   # waits for this window
+
+    def _start_youtube_reauthorization(self, profile_name="", on_done=None):
+        """Renew one saved channel in the browser; one at a time, and never blocks Tk."""
+        running = getattr(self, "_youtube_reauthorization", None)
+        if running is None:
+            store = getattr(self, "_youtube_channel_store_cache", None)
+            name = str(profile_name or self.record_youtube_channel_profile.get() or "").strip() or str(
+                (store if isinstance(store, dict) else {}).get("default_profile", "") or "")
+            running = {"profile": name, "cancel": threading.Event(), "on_done": on_done}
+            self._youtube_reauthorization = running
+            shown = getattr(self, "_youtube_auth_shown", None)
+            if shown is not None and shown[0] != name and (
+                    PokeControllerApp._notice_open(self, "youtube_auth")
+                    or "youtube_auth" in self.__dict__.get("_notices_waiting", {})):
+                self._youtube_auth_told.discard(shown)      # まだ読んでいない別のチャンネルの知らせは、後でまた出す
+            store_path = self._youtube_channel_store_path()
+            queue_dir = self._youtube_upload_queue_dir()
+
+            def work():
+                result = error = None
+                try:
+                    result = PokeControllerApp._complete_youtube_reauthorization(
+                        name, store_path, queue_dir, running["cancel"])
+                except Exception as caught:
+                    error = caught
+                self._gui_action_queue.put(
+                    lambda: PokeControllerApp._youtube_reauthorization_finished(
+                        self, running, result, error))
+            threading.Thread(
+                target=work, daemon=True, name="YouTubeReauthorization").start()
+            started = True
+        else:
+            started = False   # already waiting for the browser: show that notice again
+        PokeControllerApp._show_notice(
+            self, "youtube_auth", "YouTubeの再認証中",
+            "{}の再認証中です。\n\n開いたブラウザーで、このチャンネルのGoogleアカウントを選んで許可してください。\n"
+            "「PokeConのYouTube認証を受け取りました」と出たら完了です（5分たつと自動でやめます）。\n\n"
+            "この窓を閉じても再認証は続きます。Commands・映像・録画はそのまま続いています。".format(
+                PokeControllerApp._youtube_channel_title(self, running["profile"])),
+            actions=(("再認証をやめる", running["cancel"].set),))
+        return started
+
+    def _youtube_reauthorization_finished(self, running, result, error):
+        """Tk thread: report the end; after a failure the saved settings are unchanged."""
+        if getattr(self, "_youtube_reauthorization", None) is not running:
+            return
+        self._youtube_reauthorization = None
+        self._youtube_auth_shown = None
+        name = running["profile"]
+        by_json = ("OAuth JSONから認証…", lambda: self._open_youtube_channel_settings(name))
+        again = ("もう一度", lambda: PokeControllerApp._start_youtube_reauthorization(
+            self, name, running["on_done"]))
+        if isinstance(error, YouTubeAuthorizationCancelled):
+            PokeControllerApp._close_notice(self, "youtube_auth")
+            message = str(error)
+        elif error is not None:
+            self._logger.warning("YouTube reauthorization failed: %s", error)
+            self._youtube_auth_shown = next(    # 今も止まっている時だけ: 読む前に別の再認証で消えたら、また知らせる
+                (key for key in getattr(self, "_youtube_auth_blocked", ())
+                 if key[0] == name and key in getattr(self, "_youtube_auth_told", ())), None)
+            message = "再認証できませんでした: {}".format(error)
+            PokeControllerApp._show_notice_when_front(
+                self, "youtube_auth", "YouTubeを再認証できませんでした",
+                "{}\n\n保存済みの設定とアップロード待ちの動画は、そのまま残っています。".format(message),
+                actions=(by_json,) if isinstance(error, YouTubeClientRejected) else (again, by_json))
+        else:
+            self._youtube_auth_blocked = [
+                key for key in getattr(self, "_youtube_auth_blocked", ()) if key[0] != name]
+            authorization = result["authorization"]
+            store = result.get("store")
+            if isinstance(store, dict):
+                PokeControllerApp._apply_youtube_channel_store(self, store)
+            message = "再認証しました: {}".format(
+                authorization.get("channel_title") or authorization.get("profile"))
+            details = "再開待ち{}件をアップロードへ戻しました。".format(len(result["resumed"]))
+            for label, post_error in result["post_errors"]:
+                self._logger.warning(
+                    "YouTube %s after authorization failed: %s", label, post_error)
+                details += "\n{}: {}（次の自動確認でやり直します）".format(label, post_error)
+            PokeControllerApp._show_notice_when_front(
+                self, "youtube_auth", "YouTubeを再認証しました", message + "\n" + details)
+        if callable(running["on_done"]):
+            running["on_done"](message)
+
+    @staticmethod
+    def _complete_youtube_reauthorization(profile_name, store_path, queue_dir,
+                                          cancel_event=None):
+        """Renew the saved channel, then resume its uploads; off Tk."""
+        return PokeControllerApp._finish_youtube_authorization(
+            reauthorize_profile(store_path, profile_name, cancel_event=cancel_event),
+            store_path, queue_dir)
+
     @staticmethod
     def _complete_youtube_authorization(client_path, profile_name,
-                                        store_path, queue_dir):
+                                        store_path, queue_dir, **options):
         """Authorize and perform every durable queue follow-up off Tk."""
-        authorization = authorize_installed_app(
-            client_path, profile_name, store_path)
+        return PokeControllerApp._finish_youtube_authorization(
+            authorize_installed_app(
+                client_path, profile_name, store_path, **options),
+            store_path, queue_dir)
+
+    @staticmethod
+    def _finish_youtube_authorization(authorization, store_path, queue_dir):
+        """Resume the renewed channel's uploads and wake the uploader; off Tk."""
         resumed = []
         post_errors = []
         try:
@@ -20064,7 +20660,8 @@ class PokeControllerApp:
             "post_errors": post_errors,
         }
 
-    def _open_youtube_channel_settings(self):
+    def _open_youtube_channel_settings(self, profile_name=""):
+        """profile_name は、開いた時に選んでおく設定名（認証切れの知らせから開いた時の、切れたチャンネル）。"""
         from tkinter import filedialog, simpledialog
 
         dialog = tk.Toplevel(self.root)
@@ -20093,6 +20690,12 @@ class PokeControllerApp:
                     button.configure(state=state)
                 except (AttributeError, tk.TclError):
                     pass
+
+        def tell(show, title, message):
+            # Opened by Tk itself, not inside the GUI queue's callback: the
+            # queue (Stop, recording, the bridge) goes on while it is open.
+            self.root.after(0, lambda: None if context["closed"] else show(
+                title, message, parent=dialog))
 
         def destroyed(event=None):
             if event is None or getattr(event, "widget", dialog) is dialog:
@@ -20154,9 +20757,11 @@ class PokeControllerApp:
                         return
                     set_busy(False)
                     if error is not None:
+                        if isinstance(error, YouTubeAuthorizationCancelled):
+                            status.set(str(error))
+                            return
                         status.set("処理失敗: " + str(error))
-                        tkmsg.showerror(
-                            "YouTubeチャンネル", str(error), parent=dialog)
+                        tell(tkmsg.showerror, "YouTubeチャンネル", str(error))
                         return
                     success(result)
 
@@ -20171,6 +20776,8 @@ class PokeControllerApp:
 
             def loaded(result):
                 apply_store(result["store"])
+                if profile_name:    # 消した設定でも、待っている動画と同じ名前で認証し直せる
+                    selection.set(profile_name)
 
             return run_task(
                 lambda: {"store": load_channel_store(store_path)},
@@ -20179,7 +20786,9 @@ class PokeControllerApp:
 
         def authorize():
             name = simpledialog.askstring(
-                "YouTubeチャンネル", "PokeCon内で使う設定名:", parent=dialog)
+                "YouTubeチャンネル",
+                "PokeCon内で使う設定名（同じチャンネルの認証し直しは、同じ設定名のまま）:",
+                initialvalue=selection.get(), parent=dialog)
             if not str(name or "").strip():
                 return
             path = filedialog.askopenfilename(
@@ -20190,9 +20799,17 @@ class PokeControllerApp:
             store_path = self._youtube_channel_store_path()
             queue_dir = self._youtube_upload_queue_dir()
 
+            cancel = threading.Event()
+
             def oauth_task():
                 return PokeControllerApp._complete_youtube_authorization(
-                    path, name, store_path, queue_dir)
+                    path, name, store_path, queue_dir, cancel_event=cancel)
+
+            def finished_waiting():
+                try:
+                    cancel_button.configure(state="disabled")
+                except tk.TclError:
+                    pass
 
             def authorized(result):
                 authorization = result["authorization"]
@@ -20223,20 +20840,32 @@ class PokeControllerApp:
                             label, error)
                     status.set(
                         "認証済み（後処理は次回の自動確認で再試行します）")
-                    tkmsg.showwarning(
-                        "YouTube認証", message, parent=dialog)
+                    tell(tkmsg.showwarning, "YouTube認証", message)
                 else:
                     status.set(
                         "認証しました: {}".format(
                             authorization.get("channel_title")
                             or authorization.get("profile")))
-                    tkmsg.showinfo(
-                        "YouTube認証", message, parent=dialog)
+                    tell(tkmsg.showinfo, "YouTube認証", message)
 
-            run_task(
-                oauth_task,
-                "ブラウザーでGoogle認証を完了してください…",
-                authorized, "YouTubeOAuth")
+            def cancellable_task():
+                try:
+                    return oauth_task()
+                finally:
+                    self._gui_action_queue.put(finished_waiting)
+
+            if run_task(
+                    cancellable_task,
+                    "ブラウザーでGoogle認証を完了してください…",
+                    authorized, "YouTubeOAuth"):
+                cancel_button.configure(state="normal", command=cancel.set)
+
+        def reauthorize():
+            def done(message):
+                if not context["closed"]:
+                    status.set(message.splitlines()[0])
+            PokeControllerApp._start_youtube_reauthorization(
+                self, selection.get().strip(), on_done=done)
 
         def make_default():
             name = selection.get().strip()
@@ -20281,12 +20910,18 @@ class PokeControllerApp:
         remove_button = ttk.Button(
             dialog, text="選択を削除", command=remove)
         remove_button.grid(column=2, row=2, padx=3, pady=5)
+        reauthorize_button = ttk.Button(
+            dialog, text="選択を再認証（JSON不要）", command=reauthorize)
+        reauthorize_button.grid(column=0, row=3, padx=(10, 3), pady=(0, 5), sticky="ew")
+        cancel_button = ttk.Button(
+            dialog, text="ブラウザー待ちをやめる", state="disabled")
+        cancel_button.grid(column=1, columnspan=2, row=3, padx=3, pady=(0, 5), sticky="w")
         action_buttons.extend(
-            (authorize_button, default_button, remove_button))
+            (authorize_button, default_button, remove_button, reauthorize_button))
         ttk.Button(dialog, text="閉じる", command=close_dialog).grid(
             column=3, row=2, padx=(3, 10), pady=5)
-        ttk.Label(dialog, textvariable=status, foreground="#174a7e").grid(
-            column=0, columnspan=4, row=3, padx=10, pady=(2, 10), sticky="w")
+        ttk.Label(dialog, textvariable=status, foreground="#174a7e", wraplength=560, justify="left").grid(
+            column=0, columnspan=4, row=4, padx=10, pady=(2, 10), sticky="w")
         try:
             dialog.protocol("WM_DELETE_WINDOW", close_dialog)
             dialog.bind("<Destroy>", destroyed, add="+")
@@ -20346,7 +20981,7 @@ class PokeControllerApp:
         if disk_ready is None:
             self.record_monitor_status.set(
                 "録画保存先の容量を確認しています。完了後に監視を開始します。")
-            return False
+            return None     # not refused: on_ready arms it when the check ends
         if not disk_ready:
             self.record_monitor_status.set(
                 "開始できません：録画保存先の容量制限です。")
@@ -20407,14 +21042,41 @@ class PokeControllerApp:
             # prevent both the command worker and Stop button from becoming
             # usable.  Report the failure in the Recording/Analysis status and
             # continue Commands without monitoring instead.
-            if not self._arm_command_monitor_recording(show_popup=False):
-                self.show_output(
-                    "Analysis", text="Commands監視録画を自動開始できませんでした。Commandsは継続します。")
+            armed = self._arm_command_monitor_recording(show_popup=False)
+            if not armed:
+                self._tell_monitor_not_armed(
+                    getattr(self, "cur_command", None),
+                    time.monotonic() + self.MONITOR_DISK_REMIND_SECONDS if armed is None else None)
         if (self.record_armed
                 and getattr(self, "cur_command", None) is not None):
             # A selected Command object can be reused. Start a distinct session
             # for every Start so Stop cleanup never reaches an earlier run.
             self._command_monitor_begin_session(self.cur_command)
+
+    MONITOR_DISK_REMIND_SECONDS = 15
+
+    def _tell_monitor_not_armed(self, command, remind_at):
+        """自動の監視録画を始められなかったことを知らせる。空き容量の確認を待つ間は、まだ失敗ではない（2026-12-24 F215）。
+
+        remind_at: 確認を待っている時に、まだ始めていないと1回知らせる時刻（保存先のドライブが応答しない時）。待っていなければ None。
+        """
+        if remind_at is not None:
+            if self.record_armed:
+                return
+            running = (command is self.cur_command and getattr(command, "alive", True)
+                       and PokeControllerApp._command_execution_active(self))
+            if "recording" in self._disk_probe_active:
+                if running and time.monotonic() >= remind_at:
+                    self.show_output("Analysis", text="録画保存先の空き容量の確認が終わらないため、Commands監視録画を"
+                                                      "まだ始めていません。Commandsは継続します。")
+                    remind_at = float("inf")
+                self.root.after(100, lambda: self._tell_monitor_not_armed(command, remind_at))
+                return
+            if not self._record_disk_last_ok:
+                self.record_monitor_status.set("開始できません：録画保存先の容量制限です。")
+            if not running:
+                return      # already over, or stopping
+        self.show_output("Analysis", text="Commands監視録画を自動開始できませんでした。Commandsは継続します。")
 
     def open_command_monitor_recording_guide(self):
         path = os.path.join(
@@ -24146,7 +24808,12 @@ class PokeControllerApp:
             return False
 
     def stop_command_for_adjustment_with_recordings(self):
-        command = getattr(self, "cur_command", None)
+        # Before the Start only the recordings are protected: a new Command is already alive then (2026-12-24 F214).
+        command = None if PokeControllerApp._command_not_started(self) else getattr(self, "cur_command", None)
+
+        def running():
+            return bool(getattr(command, "alive", getattr(command, "isRunning", False)))    # MCU commands have no alive
+
         if getattr(self, "_command_monitor_adjustment_protect_request", None) \
                 is not None:
             self.record_monitor_status.set(
@@ -24155,7 +24822,7 @@ class PokeControllerApp:
         targets = list(self._command_monitor_chunks)
         if not targets:
             tkmsg.showinfo("Commands監視録画", "現在保持されている録画はありません。")
-            if command is not None and getattr(command, "alive", False):
+            if running():
                 self.stopPlay()
             return True
         for chunk in targets:
@@ -24203,9 +24870,7 @@ class PokeControllerApp:
             if (getattr(self, "_preview_shutdown_mode", False)
                     or getattr(self, "_process_exit_ready", False)):
                 return
-            if (getattr(self, "cur_command", None) is command
-                    and command is not None
-                    and getattr(command, "alive", False)):
+            if getattr(self, "cur_command", None) is command and running():
                 self.record_monitor_status.set(
                     "録画とログを保護しました。Commandsを停止しています。")
                 self.stopPlay()
@@ -26065,6 +26730,7 @@ class PokeControllerApp:
                     is not None
                     or not self.record_armed
                     or command is not start_request.get("command")
+                    or PokeControllerApp._command_not_started(self)
                     or not getattr(command, "alive", False)
                     or str(getattr(
                         self, "_command_monitor_session_id", "") or "")
@@ -26082,7 +26748,9 @@ class PokeControllerApp:
         # started until that drain has completed.
         if self._command_monitor_stop_in_progress:
             return
-        if command is None or not getattr(command, "alive", False):
+        # Not only alive: a new Command is alive before its Start (2026-12-24 F213).
+        if (command is None or PokeControllerApp._command_not_started(self)
+                or not getattr(command, "alive", False)):
             if self._command_monitor_current_chunk is not None:
                 PokeControllerApp._drain_command_focus_trace(
                     self, self._command_monitor_command,
@@ -27013,13 +27681,7 @@ class PokeControllerApp:
                 pass
 
     def _record_output_area(self, output):
-        logical_value = "Log: " + output
-        slot = next((name for name, value in self.panel_slots.items()
-                     if value.get() == logical_value), None)
-        if slot is None:
-            slot = {"Output#1": "right_top", "Output#2": "right_bottom",
-                    "Output#3": "left_top", "Output#4": "left_bottom"}.get(output)
-        return self.panel_widgets[slot][2] if slot in self.panel_widgets else None
+        return self._output_text_widget(output)
 
     def _selected_record_outputs(self):
         selected = self.record_output_logs.get()
@@ -27103,7 +27765,7 @@ class PokeControllerApp:
                         next(iter(self._pending_image_detection_values))]
                 if not self._pending_image_detection_value_queued:
                     self._pending_image_detection_value_queued = True
-                    self._gui_action_queue.put(self._drain_image_detection_value)
+                    self._view_updates.put(self._drain_image_detection_value)
 
     def _drain_image_detection_value(self):
         with self._pending_image_detection_value_lock:
@@ -27134,21 +27796,10 @@ class PokeControllerApp:
         except (TypeError, ValueError, tk.TclError):
             return 5.0
 
-    def _output_panel_text_widget(self, panel):
-        """Return the Text widget currently assigned to an output name."""
-        logical = "Log: " + str(panel).replace("Log: ", "", 1)
-        slot = next((name for name, value in self.panel_slots.items()
-                     if value.get() == logical), None)
-        if slot is None:
-            slot = {"Output#1": "right_top", "Output#2": "right_bottom",
-                    "Output#3": "left_top", "Output#4": "left_bottom"}.get(
-                        str(panel).replace("Log: ", "", 1), "right_bottom")
-        return self.panel_widgets[slot][2]
-
     def _output_panel_current_text(self, panel):
         """Read the assigned output text so stale cleanup never erases newer tools."""
         try:
-            return self._output_panel_text_widget(panel).get("1.0", "end-1c")
+            return self._output_text_widget(panel).get("1.0", "end-1c")
         except (KeyError, tk.TclError):
             return ""
 
@@ -27157,7 +27808,7 @@ class PokeControllerApp:
         text_area = None
         restore_disabled = False
         try:
-            text_area = self._output_panel_text_widget(output)
+            text_area = self._output_text_widget(output)
             restore_disabled = str(text_area.cget("state")) == "disabled"
             text_area.configure(state="normal")
             tag = "show_value_matched"
@@ -28835,6 +29486,7 @@ class PokeControllerApp:
         self.settings.right_panel_count = self.right_panel_count.get()
         self.settings.side_width_balance = self.side_width_balance.get()
         self.settings.show_software_controller = self.show_software_controller.get()
+        self.settings.graphic_both_sides = self.graphic_both_sides.get()
         self.settings.video_source = self.video_source.get()
         self.settings.window_capture_mode = self._window_capture_mode_key()
         self.settings.window_title, self.settings.window_process = self._selected_window_identity()
@@ -28936,6 +29588,7 @@ class PokeControllerApp:
             "left_panel_ratio": self.panel_ratio.get(),
             "right_panel_ratio": self.right_panel_ratio.get(),
             "show_software_controller": self.show_software_controller.get(),
+            "graphic_both_sides": self.graphic_both_sides.get(),
         }
 
     def save_others_preset(self):
@@ -28967,6 +29620,7 @@ class PokeControllerApp:
         self.panel_ratio.set(int(data.get("left_panel_ratio", self.panel_ratio.get())))
         self.right_panel_ratio.set(int(data.get("right_panel_ratio", self.right_panel_ratio.get())))
         self.show_software_controller.set(bool(data.get("show_software_controller", self.show_software_controller.get())))
+        self.graphic_both_sides.set(bool(data.get("graphic_both_sides", self.graphic_both_sides.get())))
         self.clear_log_target.set(data.get("clear_log_target", self.clear_log_target.get()))
         self.apply_panel_assignment()
         self.refresh_log_controls()
@@ -29028,10 +29682,7 @@ class PokeControllerApp:
             return
         with open(path, encoding="utf-8", errors="replace") as html_file:
             source = html_file.read()
-        self.text_area_2.configure(state="normal")
-        self.text_area_2.delete("1.0", "end")
-        self.text_area_2.insert("end", source)
-        self.text_area_2.configure(state="disabled")
+        self._show_output_now("HTML", text=source)
         # Tk itself has no secure HTML renderer.  The system browser gives full
         # HTML/CSS/JS rendering while Output#2 keeps the source/result visible.
         webbrowser.open(Path(path).resolve().as_uri())
@@ -29066,27 +29717,24 @@ class PokeControllerApp:
         val = self.stdout_destination.get()
         if val not in ("1", "2", "3", "4"):
             return
-        logical = "Log: Output#{}".format(val)
-        slot = next((name for name, value in self.panel_slots.items() if value.get() == logical), None)
-        if slot is None:
-            slot = {"1": "right_top", "2": "right_bottom", "3": "left_top", "4": "left_bottom"}[val]
-        panel, _, text_area = self.panel_widgets[slot]
+        output = "Output#{}".format(val)
         previous_stdout = sys.stdout
         if hasattr(previous_stdout, "close_redirect"):
             previous_stdout.close_redirect()
-        sys.stdout = StdoutRedirector(text_area)
+        sys.stdout = StdoutRedirector(
+            self._output_text_widget(output), locate=lambda: self._output_text_widget(output),
+            listener=self._graphic_stdout)
         Command.stdout_destination = val
-        self.apply_output_panel_titles(stdout_output="Output#{}".format(val))
+        self.apply_output_panel_titles(stdout_output=output)
         if not silent:
             print("standard output destination is switched.")
 
     def apply_output_panel_titles(self, stdout_output=""):
+        contents = self._shown_panel_layout()[-1]
         for slot, (panel, _, _) in self.panel_widgets.items():
-            content = self.panel_slots[slot].get()
-            if content.startswith("Log: Output#"):
-                output = content.replace("Log: ", "", 1)
-                suffix = " / Stdout" if output == stdout_output else ""
-                panel.configure(text="{}{} ({})".format(output, suffix, slot))
+            title = contents[slot].replace("Log: ", "", 1).replace("Graphic: ", "図: ", 1)
+            suffix = " / Stdout" if title == stdout_output and slot == self._output_slot(title) else ""
+            panel.configure(text="{}{} ({})".format(title, suffix, slot))
 
     def replace_right_frame_widget(self, *event):
         # Replaced by the explicit side-panel assignment in Others.
@@ -29618,11 +30266,59 @@ class PokeControllerApp:
         self._restart_needs_start_confirmation = False
         return True
 
+    def _restart_blocking_commands(self):
+        """実行中の Commands がある画面の一覧。空の時だけ再起動してよい（ユーザー指定 2026-12-23）。
+
+        「再起動はコマンド実施されている状態で実施しないこと」。一時停止中・停止処理中も動いているので含める。
+        読み込み中・読み込み失敗（Loading... / Load failed）は、動いている Command が無いので含めない。
+        """
+        try:
+            main_running = str(self.start_button.cget("text")) == "Stop"
+        except (AttributeError, tk.TclError):
+            main_running = False
+        running = []
+        for label, command, busy in (
+                ("主画面", getattr(self, "cur_command", None),
+                 main_running or PokeControllerApp._command_execution_active(self)),
+                ("副画面", getattr(getattr(self, "companion_pane", None), "command", None), False)):
+            worker = getattr(command, "thread", None)
+            if busy or (worker is not None and worker.is_alive()):
+                running.append("{}: {}".format(label, getattr(command, "NAME", "") or "Commands"))
+        return running
+
+    def _refuse_restart_while_commands_run(self, running, closing=False):
+        self._command_debug_status(
+            "Commandsの実行中は再起動しません（{}）。停止してから再起動してください".format("、".join(running)),
+            error=True, busy=False)
+        PokeControllerApp._show_notice_when_front(
+            self, "restart", "再起動しません（Commandsの実行中）",
+            "Commandsの実行中は、このPokeConを再起動しません。\n\n{}\n\n{}\n"
+            "再起動する時は、主画面と副画面のCommandsを止めてから、もう一度押してください。".format(
+                "\n".join(running),
+                "Commandsはそのまま続いています（止めていません）。\n"
+                "録画と副画面は、再起動の準備で閉じている場合があります。" if closing else
+                "Commandsと録画はそのまま続いています（止めていません）。"))
+
+    def _drop_restart_while_commands_run(self):
+        """再起動のために閉じている途中で Commands が動いていたら、止めずに再起動の方をやめる。やめたら True。"""
+        if getattr(self, "_restart_requested_snapshot", None) is None:
+            return False   # an ordinary exit
+        running = self._restart_blocking_commands()
+        if not running:
+            return False
+        self._restart_requested_snapshot = None
+        self._command_debug_restart_request = None
+        self._refuse_restart_while_commands_run(running, closing=True)
+        return True
+
     def restart_pokecon_same_settings(self):
         """Explicit, confirmed restart of this process only; never resume play.
 
         AI callers must additionally have the human user's authorization. The
         modal is not a stored grant and no automatic retry uses this action.
+        Never while a Command runs in either pane, and it never stops one
+        (user rule 2026-12-23): checked before asking, after 「はい」 and while
+        waiting for the recording to finish.
         """
         if (getattr(self, "_command_debug_restart_request", None) is not None
                 or getattr(self, "_command_debug_retest_request", None) is not None
@@ -29635,6 +30331,10 @@ class PokeControllerApp:
             if worker is not None and worker.is_alive():
                 self._command_debug_status("機器の接続処理中です。完了後に再起動してください", error=True)
                 return False
+        running = self._restart_blocking_commands()
+        if running:
+            self._refuse_restart_while_commands_run(running)
+            return False
         if PokeControllerApp._command_debug_wait_for_release(self):
             return False
         name = str(getattr(self, "_active_input_set_name", "") or "").strip()
@@ -29643,10 +30343,15 @@ class PokeControllerApp:
             return False
         if not tkmsg.askyesno(
                 "このPokeConの再起動許可", "現在の「{}」だけを同じ設定で再起動しますか？\n\n"
-                "Commandsを停止し、録画を保護して通常終了してから起動し直します。\n"
+                "録画を保護して通常終了してから起動し直します。\n"
+                "Commandsの実行中は再起動しません（この確認の間に始まった時も取りやめます）。\n"
                 "ゲーム・他のPokeConは終了せず、HOME入力やCommandsの自動再開もしません。\n"
                 "AIによる実行は、ユーザーから使用許可がある場合だけ行ってください。".format(name),
                 parent=self.root):
+            return False
+        running = self._restart_blocking_commands()   # started while the question was open
+        if running:
+            self._refuse_restart_while_commands_run(running)
             return False
         snapshot = {"input_set": name,
                     "combined_set": str(self.input_recording_set_name.get() or ""),
@@ -29682,12 +30387,7 @@ class PokeControllerApp:
         request = {"binding": self._command_debug_binding(), "snapshot": snapshot,
                    "started": time.monotonic()}
         self._command_debug_restart_request = request
-        self._command_debug_status("このPokeConだけ再起動：録画保護・停止完了を待機", busy=True)
-        if str(self.start_button.cget("text")) == "Stop":
-            if getattr(self, "_command_monitor_chunks", []):
-                self.stop_command_for_adjustment_with_recordings()
-            else:
-                self.stopPlay()
+        self._command_debug_status("このPokeConだけ再起動：録画の保護を待機", busy=True)
         self.root.after(100, lambda: self._command_debug_restart_poll(request))
         return True
 
@@ -29699,14 +30399,19 @@ class PokeControllerApp:
             self._command_debug_restart_request = None
             self._command_debug_status("再起動を中断しました（接続変更または停止待機期限）", error=True, busy=False)
             return
-        worker = getattr(getattr(self, "cur_command", None), "thread", None)
+        running = self._restart_blocking_commands()
+        if running:
+            # Nothing ran when 「はい」 was pressed, so this one started since: keep it, drop the restart.
+            self._command_debug_restart_request = None
+            self._refuse_restart_while_commands_run(running)
+            return
         # 2026-11-07: Commands が読み込み中・読み込み失敗（Start ボタンが「Loading...」「Load failed」）の間は
         # 実行中の Command は無い。待ち続けると読み込みが止まった PokeCon を再起動で直せないので、待たない。
         try:
             loading_only = str(self.start_button.cget("text")) in ("Loading...", "Load failed")
         except (AttributeError, tk.TclError):
             loading_only = False
-        if ((self._pokecon_studio_commands_busy() and not loading_only) or (worker is not None and worker.is_alive())
+        if ((self._pokecon_studio_commands_busy() and not loading_only)
                 or getattr(self, "_command_monitor_adjustment_protect_request", None) is not None
                 or getattr(self, "_command_debug_pulse_job", None) is not None):
             self.root.after(100, lambda: self._command_debug_restart_poll(request))
@@ -30188,8 +30893,12 @@ class StdoutRedirector(object):
     重いので止めました →# update_idletasks()で出力のたびに随時更新(従来はfor loopのときなどにまとめて出力されることがあった)
     """
 
-    def __init__(self, text_widget):
+    def __init__(self, text_widget, locate=None, listener=None):
+        """locate() はこの出力の今の置き場所（枠の割り当てが変わっても、残りの文字を別の Output に混ぜない）。
+        listener(text) は書かれた文字をそのまま受け取る（どのスレッドからでも）。"""
         self.text_space = text_widget
+        self._locate = locate
+        self._listener = listener
         self._buffer = deque()
         self._buffer_chars = 0
         self._buffer_dropped = False
@@ -30206,6 +30915,8 @@ class StdoutRedirector(object):
         # 主画面の Output に混ぜない（PaneLogRouting.py）。
         if route_pane_stdout(string):
             return
+        if self._listener is not None:
+            self._listener(string)
         # Commands run on worker threads. Never enter Tcl/Tk from those
         # threads; collect output and let the Tk timer insert one batch.
         with self._buffer_lock:
@@ -30239,6 +30950,8 @@ class StdoutRedirector(object):
             text = "[表示待ちログが上限を超えたため、古い表示分を省略しました]\n" + text
         if text:
             try:
+                if self._locate is not None:
+                    self.text_space = self._locate()
                 self.text_space.configure(state="normal")
                 self.text_space.insert("end", text)
                 self._display_chars += len(text)

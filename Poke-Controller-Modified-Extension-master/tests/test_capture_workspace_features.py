@@ -118,7 +118,8 @@ class IndependentCommandTests(unittest.TestCase):
         source = ast.parse((SERIAL / "Window.py").read_text(encoding="utf-8-sig"))
         app_class = next(n for n in source.body if isinstance(n, ast.ClassDef) and n.name == "PokeControllerApp")
         method = next(n for n in app_class.body if isinstance(n, ast.FunctionDef) and n.name == "exit")
-        namespace = {}
+        namespace = {"PokeControllerApp": types.SimpleNamespace(
+            _drop_restart_while_commands_run=lambda _app: False)}   # an ordinary exit, not a restart
         exec(compile(ast.Module(body=[method], type_ignores=[]), "exit-test", "exec"), namespace)
         actions = []
         app = types.SimpleNamespace(companion_pane=types.SimpleNamespace(

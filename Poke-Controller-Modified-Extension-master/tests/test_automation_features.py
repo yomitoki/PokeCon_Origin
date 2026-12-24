@@ -44974,7 +44974,8 @@ class CommandStartSelectionTests(unittest.TestCase):
                      if isinstance(node, ast.ClassDef)
                      and node.name == "PokeControllerApp")
         names = {"assignCommand", "_update_command_start_state", "startPlay",
-                 "applyFilterMcu", "applyFilterSamplePy", "setCommandItems"}
+                 "applyFilterMcu", "applyFilterSamplePy", "setCommandItems",
+                 "_command_execution_active"}
         methods = [node for node in owner.body
                    if isinstance(node, ast.FunctionDef) and node.name in names]
         cls.image_base = type("ImageCommand", (), {})

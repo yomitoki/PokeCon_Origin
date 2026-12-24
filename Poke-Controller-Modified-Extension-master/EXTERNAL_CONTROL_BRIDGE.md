@@ -24,7 +24,7 @@ Start / Stop / Reload、カメラ映像のフレーム取得を直接行うた�
 | 記述子ファイル | ポートとトークンは `%LOCALAPPDATA%\PokeConModifiedExtension\control_bridge\<PID>.json` にだけ書く。OFF・終了時に削除。死んだ PID の古いファイルは次の ON 時に掃除 |
 | 無操作で自動 OFF | GUI のチェックボックスから ON にしたときは Spinbox の値（既定 30 分、0 で無効）。**`PokeCon_ブリッジON.bat` は `--idle-minutes 0` を渡すので自動 OFF なし**（放置中の自動実行で使うため。2026-11-02 ユーザー指示）。自動 OFF が要るときだけ bat の後ろに `--idle-minutes 30` のように付ける（後に書いた値が優先）。自動 OFF ありのときは、要求が来ない時間が続くと OFF になりチェックも外れる |
 | 終了時 OFF | 終了が確定した時点（`_exit_now` の終了確認の後、機器を閉じる前）でブリッジを停止し、保持中の入力を解放する。終了確認・録画保存待ちのポップアップが出ている間はブリッジが生きているので `dialogs` / `dialog-answer` で答えられる（2026-11-02 までは `exit()` の最初に停止していた） |
-| 実行中 Commands は拒否 | Command が動いている間の入力要求は `409 command_running`。`pause_command: true` を明示したときだけ、画面上コントローラーと同じ `request_pause` → 入力 → `resume` を行う。待つだけの要求（`seq wait:8000` のように `wait` しか無いもの）は Command 実行中でも通るが、手動優先を取らず配線にも触れないので Command の入力は止まらない（2026-11-02 修正。それ以前は待っている間 Command の送信が止まり、押していた入力が固まった） |
+| 実行中 Commands は拒否 | Command が動いている間の入力要求は `409 command_running`（2026-12-24 からマイコンの Command も含む）。`pause_command: true` を明示したときだけ、画面上コントローラーと同じ `request_pause` → 入力 → `resume` を行う（マイコンの Command は一時停止できないので、マクロが動いたまま入力が入る）。待つだけの要求（`seq wait:8000` のように `wait` しか無いもの）は Command 実行中でも通るが、手動優先を取らず配線にも触れないので Command の入力は止まらない（2026-11-02 修正。それ以前は待っている間 Command の送信が止まり、押していた入力が固まった） |
 | Serial 未接続は拒否 | `409 serial_closed` |
 | 上限 | 1 回の押下 10〜5000 ms、wait は 10 s まで、連打 50 回まで、1 要求 200 ステップ・合計 60 s まで。HOME は 500 ms まで（`allow_long_home` で解除）。HOME のホールドは不可 |
 | クライアントから OFF | 作業が終わったら `POST /disable`（CLI: `off`）で自分から OFF にできる |
@@ -189,7 +189,7 @@ Camera・Serial（Sender）・Commands・ログ欄を持つ、2 台目の Switch
 | 副画面が無いとき | 「2画面」を開いていない、または「閉じる」の途中のときは `409 no_pane`。pane を付けない `/status` の `panes["2"]` が `available: false` と理由（`not_open` / `closing`）を返す |
 | 送信経路 | 副画面には画面上コントローラーのワーカーが無いので、ブリッジが自前の `KeyPress(pane.sender, priority=True)` と専用ワーカースレッド（`ExternalControlBridgeCompanion`）で送る。副画面の Sender の `begin_manual_override` を取るので、副画面の Commands のパケットがブリッジの押下に割り込まない。主画面の操作記録（`_record_software_controller_state`）には残らない |
 | 保護 | 主画面と同じ意味で副画面にも適用する。副画面の Command 実行中の入力は `409 command_running`（`--pause-command` を明示したときだけ `request_pause` → 入力 → `resume`）、副画面の Serial 未接続は `409 serial_closed`、押下時間・HOME・連打・ステップ数・合計時間の上限、OFF 時の保持解放、無操作で自動 OFF。主画面の Command が動いていても副画面には入力でき、その逆も同じ |
-| 保持 | `hold` / `release` / `neutral` は pane ごとに独立。`/status` の `held` は指定した pane の保持、`panes[<pane>].held` に両方が出る。OFF 時は両方を離す |
+| 保持 | `hold` / `release` / `neutral` は pane ごとに独立。`/status` の `held` は指定した pane の保持、`panes[<pane>].held` に両方が出る。OFF 時は、Command の実行中でも両方を離す。押したままの間、マイコンの Command は開始できない（`start` は `requested: true` を返すが始まらず、理由が Output に出る。2026-12-24） |
 | Commands | `--pane 2 commands` は副画面のコンボボックス（主画面と同じ読み込み済み一覧）と選択中・実行中・接続状態・InputSet 名。`select` / `start` / `stop` は副画面の Start / Stop ボタンと同じ。`start` は副画面が接続済み（映像と Serial）で Command 未実行のときだけ通り、接続中・録画保存中は `409 pane_busy`、未接続は `409 serial_closed`、実行中は `409 not_idle`。`start` は主画面と同じく `requested: true` で即時に返り、副画面の Start は GUI キューで実行される。2026-11-02 から副画面の Start も主画面と同じ開始確認フック（Command の `prompt_start_preview`。SSR3 v2 の「確認して実行」）を通すので、ダイアログが出たら `dialogs` / `dialog-answer` で答える（確認なしで Command に入らない）。実行中かは `--pane 2 commands` の `running`、失敗の文面は `pane-state` の `status_text`。`reload` は 2026-11-03 から画面ごと（`--pane 2 reload` は副画面だけ、pane なし／`--pane main` は主画面だけ。もう片方は実行中のままでよい。下の「画面ごとの Commands 再読込」）。2026-11-03 より前に起動した PokeCon では `--pane 2 reload` が主画面を再読込してしまうので、CLI が `409 pane_reload_unsupported` で何も送らない |
 | Output | `--pane 2 output` は副画面のログ欄（直近 100 行まで保持）。`--panel` は無視する |
 | `list` | 生きているブリッジごとに `/status` を 1 回問い合わせ、`panes`（使える pane と Serial / 接続 / Command / カメラ FPS）を付ける。問い合わせに失敗した PokeCon は `panes: null`。pane を知らない古い PokeCon は `main` だけ |
@@ -274,10 +274,10 @@ SSR3 v2 を「はじめから」Start すると、PokeCon は確認を Commands 
 | 項目 | 内容 |
 | --- | --- |
 | 状態（`GET /start-preview`） | `pending`（`_command_start_preview_pending`）、`run_dialog_pending`（Step 実行設定の `_command_run_dialog` が開いている）、`previews[]`（埋め込みの「開始画面の確認」＝`kind: embedded` と、v2 のダイアログ版 `StartPreviewDialog`（Toplevel「SSR3 Story v2 — はじめからの開始画面」）＝`kind: tk`。各要素に `text[]`、`buttons[]`、`cancel` / `confirm`（`text`・`enabled`・`id`））、`count`、`tk_error`。`status` にも `start_preview: {pending, run_dialog_pending}` が出る（Tk を触らない素の値） |
-| 確認（`--confirm`） | 「確認して実行」（画像が読めなかったときは「画像なしで実行」）を押す＝GUI の accept() と同じ。画像の読み込み中・再確認中で無効なら `409 button_disabled`（少し待って再実行）。押したあと PokeCon 側が開始設定を再確認し、通れば Command が始まる（`commands` の `running` で確認） |
+| 確認（`--confirm`） | 「確認して実行」（画像が読めなかったときは「画像なしで実行」）を押す＝GUI の accept() と同じ。画像の読み込み中・再確認中で無効なら `409 button_disabled`（少し待って再実行）。主画面の再起動が録画の保存を待っている間は、押しても始まらないので `409 restart_pending`。押したあと PokeCon 側が開始設定を再確認し、通れば Command が始まる（`commands` の `running` で確認） |
 | キャンセル（`--cancel`） | 「キャンセル」を押す＝GUI の finish() と同じ。確認が消え、Start はしない |
 | 複数あるとき | 埋め込みとダイアログ版が同時に出ている場合は `--id`（`start-preview` の `id`）で選ぶ。無ければ `409 ambiguous_dialog`。保留が無ければ `404 no_start_preview` |
-| `start` の返り値 | 確認が保留中は `409 start_preview_pending`、Step 実行設定ダイアログが開いていれば `409 run_dialog_pending`（これは Toplevel なので `dialogs` / `dialog-answer` で答える） |
+| `start` の返り値 | 確認が保留中は `409 start_preview_pending`、Step 実行設定ダイアログが開いていれば `409 run_dialog_pending`（これは Toplevel なので `dialogs` / `dialog-answer` で答える）。ブリッジの `restart` で出した再起動の確認に答える前（副画面の `start` も）と、再起動が録画の保存を待っている間は `409 restart_pending`、Commands のデバッグ画面が調整入力・再試験・「はじめから」の準備をしている間は `409 not_idle`（どれも、Start が何もしないか、答えた後に遅れて始まる状態。2026-12-24 追加） |
 | 副画面 | 副画面の Start は `_pokecon_embedded_start_preview` を設定しないので、v2 はダイアログ版（Toplevel）を出す。`dialogs` / `dialog-answer --button 確認して実行`（または `キャンセル`）で答える。`start-preview` の `previews` にも `kind: tk` で出る |
 | 記録 | 押した内容は Output#2 に「[Claude Codeブリッジ] ダイアログ「開始画面の確認」の「キャンセル」を押しました」のように残る |
 
@@ -305,7 +305,7 @@ SSR3 v2 を「はじめから」Start すると、PokeCon は確認を Commands 
 | 対象（`source`） | `step_settings`＝`_command_run_dialog` に付いた Toplevel「〈Command〉 - Step実行設定」（withdrawn でも一覧に出る。ボタン: キャンセル／Commands既定で開始／この設定で開始）、`quick_run_dialog`＝Commands タブの「開始位置・その他の操作」をダイアログ配置にしたときの Toplevel「Commands - 開始位置・その他の操作」（開始をやめる／この内容で開始。表示中のみ、`--include-hidden` で非表示も）、`quick_run_confirmation`＝同パネル内の埋め込み確認（内容を確認して実行／キャンセル。表示中のみ） |
 | 状態（`GET /run-dialog`） | `pending`（`_command_run_dialog` が残っているか）、`start_preview_pending`、`commands_loaded`、`dialogs[]`（各 `source` / `title` / `text` / `buttons` / `visible` と `cancel` / `confirm` のボタン）、`count`、`tk_error`。`pending` なのに `dialogs` が空なら Start が `_prompt_command_run_settings` の内側（入れ子のポップアップなど）で止まっている（`note` に説明。`dialogs --include-hidden` で探す） |
 | `--cancel` | 「キャンセル」／「開始をやめる」を押す。無ければ Toplevel の × と同じ `WM_DELETE_WINDOW` を実行する（`method: wm_delete_window`）。2026-11-10 から `quick_run_dialog` は窓自身の「開始をやめる」、`quick_run_confirmation` は「キャンセル」を押す（それまでは開始位置ダイアログの中にある非表示の埋め込み確認の「キャンセル」を押してしまい、ダイアログが閉じなかった） |
-| `--confirm` | 「この設定で開始」／「この内容で開始」／「Commands既定で開始」／「内容を確認して実行」を押す（無効なら `409 button_disabled`）。`quick_run_dialog` は「この内容で開始」、`quick_run_confirmation` は「内容を確認して実行」だけ |
+| `--confirm` | 「この設定で開始」／「この内容で開始」／「Commands既定で開始」／「内容を確認して実行」を押す（無効なら `409 button_disabled`）。`quick_run_dialog` は「この内容で開始」、`quick_run_confirmation` は「内容を確認して実行」だけ。押しても始まらない時は、`start` と同じ `409 restart_pending` / `409 not_idle` で断る（2026-12-24） |
 | `--activate` | `_command_run_dialog.activate()`（GUI で Start を押したときと同じ、隠れたダイアログを前に出す）。ユーザーが GUI で続けたいとき用 |
 | `start` / `reload` の返り値 | `_command_run_dialog` が残っていれば `409 run_dialog_pending`（`reloadCommands` も `startPlay` も黙って戻る状態）。Commands 読み込み中の `reload` は `409 commands_loading`。開始画面の確認が保留なら `start` も `reload` も `409 start_preview_pending`（`reload` は確認中の Command を差し替えてしまうため先に `start-preview` で答える）。2026-11-02 12:15〜13:10 に `reload` が `requested: true` のまま一度も効かなかった原因がこの保留で、以後は必ずエラーで分かる |
 | 複数あるとき | `--id`（`run-dialog` の `id`）で選ぶ。無ければ `409 ambiguous_dialog`。何も無ければ `404 no_run_dialog` |
@@ -355,7 +355,7 @@ ZA_story を主画面で 3_STORY_CANARI_28 から、ResetDebug・BATTLE_DEBUG・
 | `--step NAME` | Step の状態名（`3_STORY_CANARI_28`）、id（`state:STATE_3_STORY_FUNCTION:3_STORY_CANARI_28`）、ラベル、画面の表示文字のどれか。完全一致、無ければ大文字小文字を無視して一致。開始位置パネル（`quick_run_*`）は `current` / `first` / `default`（現在の Step／先頭から／Commands既定）も可。Step を選ぶとパネルのタブは「ストーリー」に戻る（おくりものループのタブから外れる） |
 | `--debug NAME=1\|0` | 繰り返し指定（`--debug A=1,B=0` も可）。値は 1/0・on/off・true/false・yes/no。名前は大文字小文字を無視して一致。**指定しない項目は今の値のまま**（主画面はダイアログに表示中のチェック状態＝InputSet 保存値／既定値、副画面は Command 自身の初期値） |
 | 対象 | `run-dialog --step` は開いているもの: `step_settings`（Window の Step実行設定）、`quick_run_dialog`（開始位置ダイアログ）、`quick_run_confirmation`（埋め込み確認。選択は同じパネル）。どれも無く、開始位置パネルを「Commandsタブに表示」にしているときは、そのパネル（`source: quick_run_panel`）を選ぶ。ダイアログ配置で閉じているときは `404 no_run_dialog`（`start --step` を使う） |
-| `start --step` の流れ | 先に Command のソースの候補で Step・デバッグ名を確かめる（ここで不正なら Start も押さない）。(1) 開始位置パネルがダイアログ配置: パネルに選択を入れてから Start →ダイアログが出るのを待ち（`--wait` 既定 10 秒）→ダイアログで選択を確かめる→`--confirm` なら「この内容で開始」。(2) Commandsタブ表示: パネルに選択を入れ、`--confirm` のときだけ Start（無ければ Start は押さない）。(3) パネルが無い構成: Start → Step実行設定が出るのを待って選択→`--confirm` なら「この設定で開始」。Start の手前の拒否（`run_dialog_pending` / `start_preview_pending` / `restart_confirmation` / `not_idle`）は通常の `start` と同じ。再起動直後は `--confirm-restart` も付ける |
+| `start --step` の流れ | 先に Command のソースの候補で Step・デバッグ名を確かめる（ここで不正なら Start も押さない）。(1) 開始位置パネルがダイアログ配置: パネルに選択を入れてから Start →ダイアログが出るのを待ち（`--wait` 既定 10 秒）→ダイアログで選択を確かめる→`--confirm` なら「この内容で開始」。(2) Commandsタブ表示: パネルに選択を入れ、`--confirm` のときだけ Start（無ければ Start は押さない）。(3) パネルが無い構成: Start → Step実行設定が出るのを待って選択→`--confirm` なら「この設定で開始」。Start の手前の拒否（`run_dialog_pending` / `start_preview_pending` / `restart_confirmation` / `restart_pending` / `not_idle`）は通常の `start` と同じ。再起動直後は `--confirm-restart` も付ける |
 | `--confirm` | 選択のあと開始ボタン（「この内容で開始」／「この設定で開始」／Commandsタブ表示なら Start）を押す。`start --confirm` だけ（`--step` なし）は、ダイアログの今の内容で開始 |
 | 返り値 | `source`、`command`、`start`（`name` / `id` / `label` / `variable` / `value` / `description` / `display`。Commands既定などで Step が無いときは `null` と `choice`）、`debug`（**全デバッグ項目の選択後のチェック状態** `{"ResetDebug": true, "BATTLE_DEBUG": true, "Debug_A_Check": true, ...}`）、`changed`（`start`: 開始が変わったか、`debug`: 値が変わった項目）、`status_text`（パネルの「開始: …」やダイアログの説明）、`tab`、`dialog`（`id` / `title` / `visible`）、`confirm_button`（`text` / `enabled`）、`start_pressed`（Commands の Start を押したか。ダイアログ配置ではダイアログを開くために押す）、`confirmed`（開始ボタンを押したか）、押したときは `pressed`（`button` / `method` / `closed`）、`recorded`、`flags`。Commandsタブ表示で押さなかったときは `note` |
 | 副画面（`--pane 2`） | 副画面には開始ダイアログが無い。`--confirm` なしは選択の確認だけ（`requested: false`、Start は押さない）。`--confirm` で `CompanionPane.start_run_config` に入れて副画面の Start を押し、Start が Command を作った直後（開始画面の確認より前）に `apply_command_run_options` で適用する（その 1 回だけ。断られた Start では捨てる）。返り値の `debug` は指定した項目＋未指定は `COMMAND_DEBUG_OPTIONS` の既定、`debug_specified`。副画面のログ欄と状態に「開始: … / デバッグ: …」が出る。`run-dialog --pane 2 --step` は `404 no_run_dialog` |
@@ -446,9 +446,14 @@ Command が `COMMAND_RUN_MODES`（開始の画面の別タブ）を持つとき�
 ### この PokeCon の再起動 `restart`（ユーザーの許可がある場合だけ）
 
 `pokecon_ctl.py restart` は Window.py の `restart_pokecon_same_settings`（現在の InputSet だけを
-同じ設定で、Commands を停止し録画を保護して通常終了→起動し直す。ゲームや他の PokeCon は終了せず、
+同じ設定で、録画を保護して通常終了→起動し直す。ゲームや他の PokeCon は終了せず、
 HOME 入力や Commands の自動再開もしない）を GUI スレッドで呼びます。確認ポップアップは
 **自動では押しません**。`dialogs` / `dialog-answer` で 1 つずつ明示的に答えます。
+
+**Commands の実行中は再起動しません（2026-12-23 ユーザー指定）。** 主画面・副画面のどちらかで Commands が
+動いている間（一時停止中・停止処理中も含む）は `409 command_running` で断り、`running` に画面と名前を返します。
+確認は出さず、Commands も録画も止めません。再起動する時は、先に両方の画面を `stop` で止めます。
+GUI の再起動ボタンも同じです。確認の間や録画の保護を待つ間に Commands が始まった時は、再起動の方を取りやめます。
 関数の docstring どおり、AI が実行するのはユーザーから再起動の許可があるときだけです。
 
 ```bash
@@ -462,7 +467,7 @@ HOME 入力や Commands の自動再開もしない）を GUI スレッドで呼
 .venv314\Scripts\python.exe pokecon_ctl.py dialog-answer --button yes --title 再起動許可
 ```
 
-「はい」のあと PokeCon は Commands を停止し、停止を待ってから `exit()` に入ります。`exit()` は
+「はい」のあと PokeCon は録画の保護を待ってから `exit()` に入ります。`exit()` は
 「確認（Poke Controllerを終了しますか？）」を、録画の後処理中なら「録画保存処理中」を出すので、
 `dialogs` で確認して同じように答えます（取り消すなら `いいえ`）。
 
@@ -472,12 +477,12 @@ HOME 入力や Commands の自動再開もしない）を GUI スレッドで呼
 
 | 項目 | 内容 |
 | --- | --- |
-| 流れ | `restart` → 「このPokeConの再起動許可」に `yes` → Commands 停止待ち → `exit()` の「確認」に `yes` → 終了確定でブリッジ OFF（記述子が消え、以後の CLI は終了コード 2）→ 機器を閉じて同じ引数で起動し直す（`os.execv`）→ 起動後に `PokeCon_ブリッジON.bat`（起動直後のポップアップが出ていても通る）→ 副画面は snapshot に含まれないので `pane-open --input-set …` で開き直す。手動入力許可（Manual Control の許可）も OFF で起動する |
-| `/status` の `restart` | `requested_at`、`result`（`null`＝確認待ち、`true`＝再起動へ進んだ、`false`＝Window 側の事前チェックで中止）、`finished_at`。中止理由はコマンドデバッグパネルのステータス／Output に出る |
-| ブリッジ側の事前チェック（409） | `restart_pending`（前の再起動が停止待ち中）、`exiting`（終了処理中）、`no_input_set`（現在の InputSet が不明）。Window 側の中止（機器の接続処理中、実接続の Serial ポートを特定できない、はじめからの画面確認中）は `result: false` で分かる |
+| 流れ | `restart` → 「このPokeConの再起動許可」に `yes` → 録画の保護を待つ → `exit()` の「確認」に `yes` → 終了確定でブリッジ OFF（記述子が消え、以後の CLI は終了コード 2）→ 機器を閉じて同じ引数で起動し直す（`os.execv`）→ 起動後に `PokeCon_ブリッジON.bat`（起動直後のポップアップが出ていても通る）→ 副画面は snapshot に含まれないので `pane-open --input-set …` で開き直す。手動入力許可（Manual Control の許可）も OFF で起動する |
+| `/status` の `restart` | `requested_at`、`result`（`null`＝確認待ち、`true`＝再起動へ進んだ、`false`＝Window 側の事前チェックで中止）、`finished_at`、`reason`（Commands の実行中で中止した時だけ）、`pending`（`true`＝終了の準備が続いている。`result` が `true` のまま `false` になったら、確認の「いいえ」か、途中で始まった Commands のために取りやめた。2026-12-24 追加）。中止理由はコマンドデバッグパネルのステータス／Output に出る |
+| ブリッジ側の事前チェック（409） | `command_running`（主画面か副画面で Commands の実行中。`running` に一覧）、`restart_pending`（前の再起動が録画の保護を待っている）、`exiting`（終了処理中）、`no_input_set`（現在の InputSet が不明）。Window 側の中止（機器の接続処理中、実接続の Serial ポートを特定できない、はじめからの画面確認中）は `result: false` で分かる |
 | 取り消し | どちらの確認でも `いいえ` を押せば PokeCon は開いたまま。ブリッジは ON のまま残り、`status` も通る |
 | 初回だけ GUI | 2026-11-02 より前に起動した PokeCon（PID 23336 など）には `/restart` が無く `404 not_found` になる。最初の 1 回だけはユーザーが GUI（コマンドデバッグパネルの再起動、または × で終了して起動）で再起動する。その後はこの手順で回せる |
-| 送らないもの | `restart` は Switch に入力を送らず、Commands の Start もしない。実行中の Commands は Window の再起動処理が停止する |
+| 送らないもの | `restart` は Switch に入力を送らず、Commands の Start も停止もしない |
 | 再起動後の最初の Start（2026-11-03 追加・実機未確認） | 再起動で起動した PokeCon は `_restart_needs_start_confirmation` が立ち、最初の Start（GUI・ブリッジとも）は Commands タブの埋め込み確認「再起動後の現在選択中Commandsを実行します…」（ボタン「内容を確認して実行」）を出すだけで戻る（`status` の `command.name` も前の Command のまま）。これまでブリッジは `requested: true` を返していたので、2026-11-03 09:30 の再起動後に主画面の `start` が何も起こさなかった。今後は `start` が `409 restart_confirmation`、`status.start_preview.restart_confirmation: true`。意図した Start なら `pokecon_ctl.py start --confirm-restart`（確認を済ませて Start）。修正前のブリッジ（09:30〜の PID 16020 など）では、埋め込み確認が出たあとに `run-dialog --include-hidden` で一覧（`source: quick_run_confirmation`）、`run-dialog --confirm --include-hidden`（複数なら `--id`）で「内容を確認して実行」を押す＝その場で Start する。`run-dialog` は 2026-11-03 から、別タブにあって見えていなくても配置済みの埋め込み確認を一覧に含める |
 | 副画面を開いたままの再起動（2026-11-03 修正・09:30 実機確認済み） | 2026-11-03 08:55 の実機（PID 23456、副画面を開いたまま）では「再起動許可」「確認」に `yes` で終了したが、起動し直さなかった。原因: `exit()` は副画面を閉じ終わるのを待つため終了中の印（`_preview_shutdown_mode`）を立てずにいったん戻り、再起動の見張り `_command_debug_restart_exit_watch` がそれを「終了の取り消し」と取り違えて再起動の予約を消していた（このあと出た「確認」は予約が消えた後の普通の終了）。`os.execv` 自体は同じ起動の連鎖（bat→PowerShell→venv の python）で生き残ることを確かめた。修正: 副画面を閉じるのを待っている間（`_companion_exit_pending`）とクリップ解析の停止を待っている間は取り消し扱いにしない（`tests.test_pokecon_restart_integration` に 1 件追加）。修正前の PokeCon で副画面を開いているときは、`pane-close` してから `restart` する。実機確認（09:29〜09:30）: 修正前の PID 25636 で副画面を閉じて `restart` → 起動し直し（PID 14144）、修正入りの PID 14144 で副画面を開いたまま `restart` → 「再起動許可」「確認」に yes → 起動し直し（PID 16020、`--restart-state` 付き、主画面の Serial・カメラは自動で接続）。副画面は従来どおり `pane-open` で開き直す。主画面の Commands の選択は戻らない（v2 を選び直した） |
 
@@ -506,8 +511,8 @@ HOME 入力や Commands の自動再開もしない）を GUI スレッドで呼
 
 1. 初回: 今動いている PokeCon は変更前のコードなので、Commands を止めた状態でユーザーが GUI から再起動する。起動後 `PokeCon_ブリッジON.bat`。
 2. `pokecon_ctl.py pane-open --input-set <副画面の InputSet>` → `connected: true`、`status` の `panes["2"]` が `connected: true`。
-3. `pokecon_ctl.py restart` → `dialog` に「このPokeConの再起動許可」が出る → `answer_with` の行を実行 → `dialogs` に「確認」が出る → `dialog-answer --button yes --title 確認` → PokeCon が終了して起動し直す（CLI は終了コード 2 になる）→ 20 秒ほど待って `PokeCon_ブリッジON.bat` → `status` の `pid` が変わっている。
-4. もう一度 `restart` → 「このPokeConの再起動許可」に `dialog-answer --button no` → PokeCon は開いたまま、`status` が通る。
+3. 両方の画面の Commands が止まっていることを `status` で確かめる → `pokecon_ctl.py restart` → `dialog` に「このPokeConの再起動許可」が出る → `answer_with` の行を実行 → `dialogs` に「確認」が出る → `dialog-answer --button yes --title 確認` → PokeCon が終了して起動し直す（CLI は終了コード 2 になる）→ 20 秒ほど待って `PokeCon_ブリッジON.bat` → `status` の `pid` が変わっている。
+4. もう一度 `restart` → 「このPokeConの再起動許可」に `dialog-answer --button no` → PokeCon は開いたまま、`status` が通る。主画面・副画面のどちらかで Commands を実行中の `restart` は、確認を出さずに `409 command_running` になり、Commands が動き続ける。
 5. `pane-open` で副画面を開き直し、`pane-close` で閉じる。副画面で Command 実行中の `pane-close` が `command_running` で拒否されることも確認する。
 
 ## 2 台目の PokeCon（別プロセス・別プロファイル）で副画面の Switch を動かす
@@ -695,7 +700,7 @@ JSON ボディまたはクエリの `pane`（省略時 `main`、副画面は `2`
 | GET | `/commands` | 読み込まれている Commands と選択中 |
 | POST | `/command/select` | `{"name":"ZA_story","tab":"Python Command"}`。主画面の Filter（タグの絞り込み）や Samples 非表示で一覧に出ていない読み込み済みのコマンドは、Filter を「-」（全部）にして（Samples 配下なら「Samples配下を表示」も ON にして）一覧へ出してから選ぶ。変えたものは返り値の `revealed`（`filter` / `filter_before` / `show_samples`）。`/command/start` に `name` を付けた時も同じ（2026-11-21 追加） |
 | POST | `/command/start` `/command/stop` `/command/reload` | GUI の Start / Stop / Reload と同じ（確認ダイアログは GUI 側に出る）。`/command/reload` は `pane` の画面だけを再読込（`pane=2` は副画面の「この画面のCommandsを再読込」、返り値に `generation` と `loading`）。`/command/start` に `step` / `debug` / `confirm`（と `wait`）を付けると、開始 Step・デバッグ項目を選んで（`confirm` のときだけ）開始する（上の「開始 Step とデバッグ項目を指定して開始する」） |
-| GET | `/output?panel=2&tail=50` | Output パネル末尾 |
+| GET | `/output?panel=2&tail=50` | Output パネル末尾（`1` か `2`）。左右の枠に `Analysis` を割り当てている間、その内容は Output#2 ではなくその枠に出る |
 | GET | `/dialogs?include_hidden=0` | この PokeCon が出しているポップアップ（Tk の Toplevel とネイティブ `#32770`）の一覧 |
 | POST | `/dialog/answer` | `{"button":"OK","id":"win:0x1234","title":"確認"}`（`button` 必須。`id` / `title` は複数あるときの選択）。押した内容は Output#2 に記録 |
 | GET | `/start-preview` | 開始画面の確認（埋め込み・ダイアログ版）の保留状態とボタンの有効／無効 |

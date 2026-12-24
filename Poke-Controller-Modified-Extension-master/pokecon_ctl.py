@@ -471,6 +471,24 @@ def ensure_step_selection(client, mode=False):
     return state
 
 
+def refuse_restart_while_running(client):
+    """No restart while a Command runs in either pane (user rule 2026-12-23).
+
+    The bridge refuses it as well, but a PokeCon started before that would stop the Command and restart.
+    """
+    status = client.get("/status")
+    panes = status.get("panes") if isinstance(status.get("panes"), dict) else {}
+    running = []
+    for name, info in (panes or {PANE_MAIN: status}).items():
+        command = info.get("command") if isinstance(info, dict) else None
+        if isinstance(command, dict) and command.get("running"):
+            running.append("{}: {}".format(info.get("label") or name, command.get("name") or "Commands"))
+    if running:
+        raise RequestFailed(409, {"error": "command_running", "running": running,
+                                  "message": "PokeCon does not restart while Commands run (stop them in both panes "
+                                             "first): " + ", ".join(running)})
+
+
 def parse_debug_args(values):
     """['ResetDebug=1', 'BATTLE_DEBUG=off'] -> {'ResetDebug': True, 'BATTLE_DEBUG': False}."""
     result = {}
@@ -607,6 +625,7 @@ def build_parser():
     answer.add_argument("--include-hidden", action="store_true", help=argparse.SUPPRESS)
     restart = commands.add_parser(
         "restart", help="restart this PokeCon with the same InputSet (Window's restart_pokecon_same_settings). "
+                        "Refused (409 command_running) while a Command runs in either pane. "
                         "Its confirmation popups are NOT answered for you: use dialogs / dialog-answer. "
                         "Only with the user's permission.")
     restart.add_argument("--wait", type=float, default=20.0,
@@ -778,6 +797,7 @@ def run(args):
         return client.post("/dialog/answer", {"button": args.button, "id": args.id, "title": args.title,
                                               "include_hidden": bool(args.include_hidden)})
     if args.command == "restart":
+        refuse_restart_while_running(client)
         result = client.post("/restart", {"source": "pokecon_ctl"})
         result["dialog"] = None
         if args.wait > 0:
@@ -787,7 +807,7 @@ def run(args):
         result["restart"] = client.get("/status").get("restart")
         if result["dialog"] is not None:
             result["answer_with"] = "pokecon_ctl.py dialog-answer --button yes --id {}".format(result["dialog"]["id"])
-            result["note"] = ("after 「はい」 PokeCon stops Commands, then exit() asks 「確認」 (answer it the same way); "
+            result["note"] = ("after 「はい」 PokeCon closes the recording, then exit() asks 「確認」 (answer it the same way); "
                               "it relaunches with the bridge OFF: run PokeCon_ブリッジON.bat afterwards")
         elif (result["restart"] or {}).get("result") is False:
             result["note"] = "restart_pokecon_same_settings declined before asking; see the command debug status / Output"

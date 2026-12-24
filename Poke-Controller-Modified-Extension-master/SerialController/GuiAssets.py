@@ -803,6 +803,9 @@ class CaptureArea(tk.Canvas):
         # Selection coordinates belong to the previous display geometry.
         self.delete("SelectArea", "SelectAreaFilled", "OutputRegion")
         self.min_x = self.min_y = self.max_x = self.max_y = 0
+        # The Area Capture frame marks a part of the video, so it keeps its place on it (2026-12-24).
+        self.scale("AreaCaptureROI", 0, 0, int(show_width) / self.show_width,
+                   int(show_height) / self.show_height)
         self.show_width = int(show_width)
         self.show_height = int(show_height)
         self.show_size = (self.show_width, self.show_height)

@@ -410,9 +410,9 @@ def check_total(steps):
 
 
 def command_running(command):
-    thread = getattr(command, "thread", None)
-    check = getattr(thread, "is_alive", None)
-    return thread is not None and callable(check) and bool(check())
+    """実行中か。マイコンの Command はスレッドを持たないので isRunning も見る（Window._command_execution_active と同じ）。"""
+    check = getattr(getattr(command, "thread", None), "is_alive", None)
+    return callable(check) and bool(check()) or getattr(command, "isRunning", False) is True
 
 
 MAIN_PANE = "main"
@@ -699,7 +699,16 @@ class BridgeInputJob:
                 raise BridgeError(409, "serial_closed",
                                   "Serial is not connected ({} pane)".format(target.label))
             command = target.command
-            if self.steps and command_running(command) and any(
+            if self.allow_disabled and command_running(command) and not (
+                    (holds.held or holds._override_owned) and getattr(sender, "_manual_override", True)):
+                # The hold already ended (on-screen release, reconnect, or the cancelled press itself): the wire
+                # belongs to the running Command, so only forget the marks (F208).
+                held, holds._override_owned = [], False
+                self.status = "completed"
+                return
+            # allow_disabled: turning the bridge OFF releases its holds even while a Command runs;
+            # otherwise the manual override stays and that Command cannot send anything (F208).
+            if not self.allow_disabled and self.steps and command_running(command) and any(
                     step.kind != "wait" for step in self.steps):
                 if not self.pause_command:
                     raise BridgeError(409, "command_running",
@@ -941,6 +950,8 @@ class _DialogSupport:
                     raise DialogError(409, "button_disabled",
                                       "「{}」 is disabled (still loading the reference image or verifying); retry shortly"
                                       .format(button.get("text")))
+                if action == "confirm" and getattr(self.app, "_command_start_preview_pending", False):
+                    self._refuse_start("start_preview")     # the main pane's; a restart does not stop the other pane's
                 return dialogs.answer_tk_dialog(root, item, button["text"])
             except DialogError as error:
                 raise BridgeError(error.status, error.code, error.message)
@@ -1187,6 +1198,8 @@ class _DialogSupport:
                         action, [button["text"] for button in item.get("buttons", [])]))
                 if not button.get("enabled", True):
                     raise DialogError(409, "button_disabled", "「{}」 is disabled".format(button.get("text")))
+                if action == "confirm":
+                    self._refuse_start(item.get("source"))
                 return dialogs.answer_tk_dialog(root, item, button["text"])
             except DialogError as error:
                 raise BridgeError(error.status, error.code, error.message)
@@ -1301,6 +1314,22 @@ class _DialogSupport:
             result["confirm_button"] = {"text": text or "Start", "enabled": text == "Start", "id": None}
         return result
 
+    def _refuse_start(self, source=""):
+        """Tk thread: refuse (BridgeError) where startPlay would return without starting anything.
+
+        ``source`` is the start dialog whose button is about to be pressed.  ``step_settings`` and
+        ``start_preview`` belong to a Start already under way: only a waiting restart still ends that one.
+        """
+        app = self.app
+        if getattr(app, "_command_debug_restart_request", None) is not None:
+            raise BridgeError(409, "restart_pending",
+                              "PokeCon is about to restart (it waits for the recording to be closed); Start does nothing now")
+        if source not in ("step_settings", "start_preview") and any(getattr(app, name, None) is not None for name in (
+                "_command_debug_pulse_job", "_command_debug_retest_request", "_command_debug_fresh_start_request",
+                "_command_debug_fresh_start_launch")):
+            raise BridgeError(409, "not_idle", "the Command debug panel is working (調整入力／再試験・はじめからの準備中); "
+                                               "Start does nothing until it ends")
+
     def _consume_restart_confirmation(self, body):
         app = self.app
         if getattr(app, "_restart_needs_start_confirmation", False) and _flag(body.get("confirm_restart")):
@@ -1329,6 +1358,7 @@ class _DialogSupport:
                         [entry["text"] for entry in item.get("buttons", [])]))
                 if not button.get("enabled", True):
                     raise BridgeError(409, "button_disabled", "「{}」 is disabled".format(button.get("text")))
+                self._refuse_start(item.get("source"))
             target.prepare()
             before = target.snapshot()
             target.apply(target.plan(step, debug, mode))   # plan() refuses unknown names before anything changes
@@ -2178,7 +2208,9 @@ class ExternalControlBridge(_DialogSupport):
             except Exception:
                 info["manual_input_target"] = None
         info["panes"] = self.panes()
-        info["restart"] = dict(self.restart_state) if self.restart_state else None
+        # "pending" turns False when an accepted restart was dropped (「いいえ」, or a Command started).
+        info["restart"] = dict(self.restart_state, pending=getattr(
+            self.app, "_command_debug_restart_request", None) is not None) if self.restart_state else None
         info["start_preview"] = self.start_preview_flags()
         return info
 
@@ -2454,9 +2486,17 @@ class ExternalControlBridge(_DialogSupport):
         app._gui_action_queue.put(app.startPlay)
         return {"requested": True}
 
+    def _refuse_start_behind_restart(self):
+        """Start goes through the queue that waits for the answer to this bridge's own restart question."""
+        if self.restart_state is not None and self.restart_state["finished_at"] is None:
+            raise BridgeError(409, "restart_pending", "the restart confirmation is still open and Start would wait "
+                                                      "behind it; answer it first (/dialogs + /dialog/answer)")
+
     def _main_start_checks(self, body, consume_restart=True):
         """Tk thread: refuse (BridgeError) where the main Start would silently do nothing; selects ``name``."""
         app = self.app
+        self._refuse_start_behind_restart()
+        self._refuse_start()
         # startPlay returns silently while its start confirmation (embedded
         # 開始画面の確認 or the Step 実行設定 dialog) is pending; say so instead.
         if getattr(app, "_command_start_preview_pending", False):
@@ -2552,6 +2592,17 @@ class ExternalControlBridge(_DialogSupport):
                 "total_lines": len(lines), "lines": lines[-tail:]}
 
     # ------------------------------------------------------- restart (Tk thread)
+    def _restart_blockers(self):
+        """Panes whose Command still runs (paused / stopping included): no restart then (user rule 2026-12-23)."""
+        app = self.app
+        check = getattr(app, "_restart_blocking_commands", None)
+        if callable(check):
+            return list(check())
+        panes = ((PANE_LABELS[MAIN_PANE], getattr(app, "cur_command", None)),
+                 (PANE_LABELS[COMPANION_PANE], getattr(getattr(app, "companion_pane", None), "command", None)))
+        return ["{}: {}".format(label, getattr(command, "NAME", "") or "Commands")
+                for label, command in panes if command_running(command)]
+
     def _gui_restart(self, body):
         """Hand the request to Window.restart_pokecon_same_settings; its popups stay explicit.
 
@@ -2564,9 +2615,14 @@ class ExternalControlBridge(_DialogSupport):
         if not callable(restart):
             raise BridgeError(503, "no_restart", "restart_pokecon_same_settings is not available")
         if getattr(app, "_command_debug_restart_request", None) is not None:
-            raise BridgeError(409, "restart_pending", "a restart is already waiting for Commands to stop")
+            raise BridgeError(409, "restart_pending", "a restart is already waiting for the recording to be closed")
         if getattr(app, "_preview_shutdown_mode", False):
             raise BridgeError(409, "exiting", "PokeCon is already shutting down")
+        running = self._restart_blockers()
+        if running:
+            raise BridgeError(409, "command_running",
+                              "PokeCon does not restart while Commands run (stop them in both panes first): "
+                              + ", ".join(running), {"running": running})
         if not str(getattr(app, "_active_input_set_name", "") or "").strip():
             raise BridgeError(409, "no_input_set", "the current InputSet is unknown; PokeCon will not restart")
         state = {"requested_at": datetime.datetime.now().isoformat(timespec="seconds"),
@@ -2574,10 +2630,16 @@ class ExternalControlBridge(_DialogSupport):
         self.restart_state = state
 
         def run():
-            try:
-                result = restart()
-            except Exception as error:   # the GUI drain logs it too
-                result = "error: {!r}".format(error)
+            # Same Tk thread as restart(), so a Command cannot start in between:
+            # one started since the request is refused here without a popup.
+            running = self._restart_blockers()
+            if running:
+                result, state["reason"] = False, "command_running: " + ", ".join(running)
+            else:
+                try:
+                    result = restart()
+                except Exception as error:   # the GUI drain logs it too
+                    result = "error: {!r}".format(error)
             state["result"] = result if isinstance(result, str) else bool(result)
             state["finished_at"] = datetime.datetime.now().isoformat(timespec="seconds")
 
@@ -2725,6 +2787,7 @@ class ExternalControlBridge(_DialogSupport):
 
     def _companion_start(self, body, target):
         pane = self._companion_pane(target)
+        self._refuse_start_behind_restart()
         selection = None
         if runsel.selection_requested(body):
             # The companion pane has no start dialog: its Start applies the chosen Step /

@@ -86,6 +86,22 @@ class YouTubeAuthenticationRequired(RuntimeError):
         self.oauth_error = str(oauth_error or "invalid_grant")
 
 
+# トークンの更新で、許可ではなく OAuth クライアント自体が断られた時の答え（JSON から認証し直すしかない）。
+OAUTH_CLIENT_ERRORS = ("invalid_client", "deleted_client", "disabled_client", "unauthorized_client")
+
+
+class YouTubeClientRejected(YouTubeAuthenticationRequired):
+    """Raised when the saved OAuth client itself is unusable: only a new client JSON can repair it."""
+
+
+class YouTubeAuthorizationCancelled(RuntimeError):
+    """Raised when the user stops an authorization that waits for the browser."""
+
+
+class YouTubeChannelMismatch(RuntimeError):
+    """Raised when the browser authorized another channel than the one the saved name stands for."""
+
+
 class YouTubeVideoInsertQuotaExceeded(RuntimeError):
     """Raised only when creation of a new videos.insert session hits quota."""
 
@@ -817,6 +833,11 @@ def _urlencoded_post(url, fields, timeout=60):
             raise YouTubeAuthenticationRequired(
                 description or "保存済みのYouTube認証が失効しました。再認証してください。",
                 oauth_error=oauth_error) from error
+        if oauth_error in OAUTH_CLIENT_ERRORS:
+            raise YouTubeClientRejected(
+                "保存済みのOAuthクライアントをGoogleが受け付けません（{}）。"
+                "Google CloudでOAuth client JSONを用意し、JSONから認証してください。".format(
+                    oauth_error), oauth_error=oauth_error) from error
         raise RuntimeError("YouTube OAuth HTTP {}: {}".format(error.code, detail[-1000:]))
 
 
@@ -840,14 +861,12 @@ def _api_json(url, token, method="GET", payload=None, headers=None, timeout=60):
         raise RuntimeError("YouTube API HTTP {}: {}".format(error.code, detail[-2000:]))
 
 
-def authorize_installed_app(client_json_path, profile_name, store_path,
-                            open_browser=webbrowser.open, timeout=300):
-    """Run Google's localhost installed-app OAuth flow and save with DPAPI."""
-    profile_name = str(profile_name or "").strip()
-    if not profile_name:
-        raise ValueError("チャンネル設定名を入力してください。")
-    client_id, client_secret, auth_uri, token_uri = _oauth_client_from_file(
-        client_json_path)
+def _authorize_in_browser(client_id, client_secret, auth_uri, token_uri,
+                          open_browser, timeout, cancel_event=None):
+    """Run Google's localhost installed-app flow once; nothing is saved here.
+
+    Returns the refresh token and the channel it was proven to belong to.
+    """
     state = secrets.token_urlsafe(24)
     verifier = secrets.token_urlsafe(64)
     challenge = base64.urlsafe_b64encode(
@@ -858,15 +877,27 @@ def authorize_installed_app(client_json_path, profile_name, store_path,
     class Callback(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
             query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
-            received.update({key: values[0] for key, values in query.items() if values})
-            message = "PokeConのYouTube認証を受け取りました。このタブを閉じてください。"
+            answer = {key: values[0] for key, values in query.items() if values}
+            if (answer.get("state") != state
+                    or not (answer.get("code") or answer.get("error"))):
+                # Browsers also ask for /favicon.ico and the like. Only the
+                # redirect that carries our state ends the wait (2026-12-23).
+                self.send_error(404)
+                return
+            message = ("PokeConのYouTube認証は完了していません（許可されませんでした）。PokeConへ戻ってください。"
+                       if answer.get("error") else
+                       "PokeConのYouTube認証を受け取りました。このタブを閉じてください。")
             body = message.encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "text/plain; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-            ready.set()
+            try:
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            finally:   # the answer counts even if the tab was closed before it read this
+                if not ready.is_set():
+                    received.update(answer)
+                    ready.set()
 
         def log_message(self, _format, *_args):
             return
@@ -887,14 +918,20 @@ def authorize_installed_app(client_json_path, profile_name, store_path,
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        open_browser(auth_uri + "?" + urllib.parse.urlencode(params))
-        if not ready.wait(float(timeout)):
-            raise TimeoutError("YouTube認証が5分以内に完了しませんでした。")
+        if open_browser(auth_uri + "?" + urllib.parse.urlencode(params)) is False:
+            raise RuntimeError("Google認証のブラウザーを開けませんでした。保存済みの設定は変えていません。")
+        deadline = time.monotonic() + float(timeout)
+        while not ready.wait(0.1):
+            if cancel_event is not None and cancel_event.is_set():
+                raise YouTubeAuthorizationCancelled(
+                    "YouTube認証を中止しました。保存済みの設定は変えていません。")
+            if time.monotonic() >= deadline:
+                raise TimeoutError(
+                    "YouTube認証が{:g}分以内に完了しませんでした。保存済みの設定は変えていません。".format(
+                        float(timeout) / 60.0))
     finally:
         server.shutdown()
         server.server_close()
-    if received.get("state") != state:
-        raise RuntimeError("YouTube認証のstateが一致しません。")
     if received.get("error"):
         raise RuntimeError("YouTube認証が拒否されました: " + received["error"])
     token = _urlencoded_post(token_uri, {
@@ -908,6 +945,12 @@ def authorize_installed_app(client_json_path, profile_name, store_path,
     refresh_token = str(token.get("refresh_token", "") or "")
     if not refresh_token:
         raise RuntimeError("refresh_tokenを取得できませんでした。再認証してください。")
+    # Google lets the person clear single permissions; "scope" lists what was granted.
+    granted_scopes = str(token.get("scope", "") or "").split()
+    if granted_scopes and not set(YOUTUBE_SCOPES) <= set(granted_scopes):
+        raise RuntimeError(
+            "ブラウザーで外された権限があるため、保存しませんでした。"
+            "もう一度認証し、YouTubeの権限をすべて選んで許可してください。")
     access_token = str(token.get("access_token", "") or "")
     channel_id = ""
     channel_title = ""
@@ -926,17 +969,41 @@ def authorize_installed_app(client_json_path, profile_name, store_path,
         raise RuntimeError(
             "認証したYouTubeチャンネルIDを確認できませんでした。"
             "チャンネルを作成済みのアカウントで再認証してください。")
-    # The browser/token/API work above must not hold a process-wide file lock.
-    # Serialize only the final read-modify-write so another PokeCon cannot lose
-    # a simultaneous default/remove/authorization update.
+    return {
+        "refresh_token": refresh_token,
+        "channel_id": channel_id,
+        "channel_title": channel_title,
+    }
+
+
+def _save_authorization(store_path, profile_name, client_id, client_secret,
+                        token_uri, granted, must_exist=False):
+    """Store one proven authorization; a saved name never moves to another channel."""
+    # The browser/token/API work before this must not hold a process-wide file
+    # lock. Serialize only the final read-modify-write so another PokeCon cannot
+    # lose a simultaneous default/remove/authorization update.
     with _upload_job_state_lock(store_path):
         store = load_channel_store(store_path)
+        current = store["profiles"].get(profile_name)
+        if must_exist and not isinstance(current, dict):
+            raise RuntimeError(
+                "認証の間に設定「{}」が削除されたため、保存しませんでした。".format(profile_name))
+        saved = dict(current) if isinstance(current, dict) else {}
+        saved_channel = str(saved.get("channel_id", "") or "")
+        if saved_channel and saved_channel != granted["channel_id"]:
+            # Queued uploads are pinned to the saved channel. Replacing it here
+            # would block them all, so keep the old settings untouched.
+            raise YouTubeChannelMismatch(
+                "設定「{}」は「{}」のチャンネルです。ブラウザーで選ばれたのは「{}」なので、保存しませんでした。\n"
+                "同じチャンネルを選んでやり直してください。別のチャンネルを使う時は、別の設定名で認証してください。".format(
+                    profile_name, saved.get("channel_title") or saved_channel,
+                    granted["channel_title"] or granted["channel_id"]))
         store["profiles"][profile_name] = {
-            "channel_id": channel_id,
-            "channel_title": channel_title,
+            "channel_id": granted["channel_id"],
+            "channel_title": granted["channel_title"],
             "client_id": _protect_secret(client_id),
             "client_secret": _protect_secret(client_secret),
-            "refresh_token": _protect_secret(refresh_token),
+            "refresh_token": _protect_secret(granted["refresh_token"]),
             "token_uri": token_uri,
             "updated_at": datetime.datetime.now().isoformat(timespec="seconds"),
         }
@@ -945,9 +1012,135 @@ def authorize_installed_app(client_json_path, profile_name, store_path,
         _save_channel_store_unlocked(store_path, store)
     return {
         "profile": profile_name,
-        "channel_id": channel_id,
-        "channel_title": channel_title,
+        "channel_id": granted["channel_id"],
+        "channel_title": granted["channel_title"],
     }
+
+
+def authorize_installed_app(client_json_path, profile_name, store_path,
+                            open_browser=webbrowser.open, timeout=300,
+                            cancel_event=None):
+    """Run Google's localhost installed-app OAuth flow and save with DPAPI."""
+    profile_name = str(profile_name or "").strip()
+    if not profile_name:
+        raise ValueError("チャンネル設定名を入力してください。")
+    client_id, client_secret, auth_uri, token_uri = _oauth_client_from_file(
+        client_json_path)
+    granted = _authorize_in_browser(
+        client_id, client_secret, auth_uri, token_uri,
+        open_browser, timeout, cancel_event)
+    return _save_authorization(
+        store_path, profile_name, client_id, client_secret, token_uri, granted)
+
+
+def reauthorize_profile(store_path, profile_name="",
+                        open_browser=webbrowser.open, timeout=300,
+                        cancel_event=None):
+    """Renew one saved profile in the browser: no client JSON, no name to type.
+
+    The saved OAuth client is reused, so only the user's consent is needed.
+    Whatever fails, the saved profile stays exactly as it was. A client Google
+    no longer accepts raises ``YouTubeClientRejected`` before the browser opens
+    (Google would only show an error page there and never come back).
+    """
+    name, profile = _resolve_profile(store_path, profile_name)
+    try:
+        client_id = _unprotect_secret(profile.get("client_id"))
+        client_secret = _unprotect_secret(profile.get("client_secret"))
+    except Exception as error:
+        raise YouTubeClientRejected(
+            "保存済みのOAuthクライアントをこのWindowsユーザーで復号できません。JSONから認証してください。",
+            profile_name=name, oauth_error="client_unreadable") from error
+    if not client_id or not client_secret:
+        raise YouTubeClientRejected(
+            "保存済みのOAuthクライアントがありません。JSONから認証してください。",
+            profile_name=name, oauth_error="client_missing")
+    token_uri = str(profile.get("token_uri", "") or "https://oauth2.googleapis.com/token")
+    try:
+        _access_token(profile)
+    except YouTubeClientRejected as error:
+        raise YouTubeClientRejected(
+            str(error), profile_name=name, oauth_error=error.oauth_error) from error
+    except YouTubeAuthenticationRequired:
+        pass   # the usual case: the saved grant expired or was revoked
+    except OSError as error:   # URLError, timeouts and refused connections
+        raise RuntimeError(
+            "Googleへ接続できないため、再認証を始めませんでした。保存済みの設定は変えていません。\n{}".format(
+                error)) from error
+    # A grant that still works may be renewed as well (before it expires).
+    granted = _authorize_in_browser(
+        client_id, client_secret, "https://accounts.google.com/o/oauth2/v2/auth",
+        token_uri, open_browser, timeout, cancel_event)
+    return _save_authorization(
+        store_path, name, client_id, client_secret, token_uri, granted,
+        must_exist=True)
+
+
+def _authentication_waits(store, jobs):
+    """Yield ``(profile name, profile, job, resumable, repaired)`` for jobs stopped by the authorization.
+
+    ``resumable``: the two states resume_upload_jobs_for_profile() takes.
+    ``repaired``: the saved authorization is newer than the failure.
+    """
+    store = dict(store) if isinstance(store, dict) else {}
+    profiles = store.get("profiles", {})
+    profiles = profiles if isinstance(profiles, dict) else {}
+    default = str(store.get("default_profile", "") or "")
+    for _name, job in jobs or ():
+        if not isinstance(job, dict):
+            continue
+        status = str(job.get("status", "") or "")
+        expired = _is_invalid_grant_error(job.get("error", ""))
+        if (status in ("completed", "cancelled")
+                or (status != "authentication_required" and not expired)):
+            continue
+        name = (_job_profile_name(job) or default).strip()
+        profile = profiles.get(name)
+        profile = profile if isinstance(profile, dict) else {}
+        authorized_at = str(profile.get("updated_at", "") or "")
+        failed_at = str(
+            job.get("authentication_required_at") or job.get("updated_at") or "")
+        yield (name, profile, job, status in ("authentication_required", "failed"),
+               bool(authorized_at and failed_at and authorized_at > failed_at))
+
+
+def authentication_blocks(store, jobs):
+    """Channels whose uploads wait for a new authorization, with the number of waiting jobs.
+
+    ``jobs`` are the queue's ``(name, job)`` pairs. A failure older than the
+    saved authorization has been repaired already, and a finished or cancelled
+    job waits for nothing. ``renewable`` counts the jobs a new consent for the
+    same channel resumes (a job of another channel needs a person instead).
+    """
+    blocks = {}
+    for name, profile, job, resumable, repaired in _authentication_waits(store, jobs):
+        if repaired:
+            continue
+        block = blocks.setdefault(name, {
+            "profile": name,
+            "title": str(profile.get("channel_title", "") or name),
+            "saved": bool(profile),
+            "authorized_at": str(profile.get("updated_at", "") or ""),
+            "jobs": 0,
+            "renewable": 0,
+            "client_rejected": False,
+        })
+        block["jobs"] += 1
+        reason = str(job.get("authentication_error", "") or "")
+        if resumable and not reason.startswith("channel_identity_"):
+            block["renewable"] += 1   # a new consent for the same channel resumes it
+        if reason in OAUTH_CLIENT_ERRORS:
+            block["client_rejected"] = True
+    return [blocks[name] for name in sorted(blocks, key=str.casefold)]
+
+
+def repaired_profiles(store, jobs):
+    """Channels authorized again while their jobs still wait: resume those jobs (2026-12-24).
+
+    The authorization came from another tool, or PokeCon was closed or failed before resuming them.
+    """
+    return sorted({name for name, _profile, _job, resumable, repaired
+                   in _authentication_waits(store, jobs) if resumable and repaired}, key=str.casefold)
 
 
 def _resolve_profile(store_path, requested=""):
